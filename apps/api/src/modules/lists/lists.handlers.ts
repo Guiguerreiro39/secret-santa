@@ -1,3 +1,4 @@
+import type { Context } from "hono";
 import type {
   createListRoute,
   deleteListRoute,
@@ -10,7 +11,7 @@ import type { SecretSantaListResponse } from "./lists.schema";
 import type { ListsRepositoryPort, SecretSantaListRecord } from "@/core/ports/lists-repository";
 import type { OrganizerAuthPort } from "@/core/ports/organizer-auth";
 import type { RateLimiterPort } from "@/core/ports/rate-limit";
-import type { AppRouteHandler } from "@/core/types";
+import type { AppBindings, AppRouteHandler } from "@/core/types";
 import type { Env } from "@/env";
 
 import {
@@ -54,6 +55,23 @@ function toPublicList(record: SecretSantaListRecord): SecretSantaListResponse {
 export function createListsHandlers(deps: ListsModuleDeps) {
   const isProduction = deps.env.NODE_ENV === "production";
 
+  const grantListSession = (c: Context<AppBindings>, listId: string) => {
+    const currentToken = readOrganizerSessionToken(c);
+    const { token } = deps.organizerAuth.unlockList(currentToken, listId);
+    setOrganizerSessionCookie(c, token, isProduction);
+  };
+
+  const revokeListSession = (c: Context<AppBindings>, listId: string) => {
+    const currentToken = readOrganizerSessionToken(c);
+    const { token } = deps.organizerAuth.lockList(currentToken, listId);
+    if (token) {
+      setOrganizerSessionCookie(c, token, isProduction);
+    }
+    else {
+      clearOrganizerSessionCookie(c, isProduction);
+    }
+  };
+
   const createList: AppRouteHandler<typeof createListRoute> = async (c) => {
     const body = c.req.valid("json");
     const { hash, salt } = await deps.organizerAuth.hashPassphrase(body.passphrase);
@@ -67,9 +85,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       passphraseSalt: salt,
     });
 
-    const currentToken = readOrganizerSessionToken(c);
-    const { token } = deps.organizerAuth.unlockList(currentToken, created.id);
-    setOrganizerSessionCookie(c, token, isProduction);
+    grantListSession(c, created.id);
     c.header("Cache-Control", "private, no-store");
 
     return c.json(toPublicList(created), 201);
@@ -95,9 +111,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       });
     }
 
-    const currentToken = readOrganizerSessionToken(c);
-    const { token } = deps.organizerAuth.unlockList(currentToken, list.id);
-    setOrganizerSessionCookie(c, token, isProduction);
+    grantListSession(c, list.id);
     c.header("Cache-Control", "private, no-store");
 
     return c.json(toPublicList(list), 200);
@@ -105,15 +119,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
 
   const lockList: AppRouteHandler<typeof lockListRoute> = (c) => {
     const { id } = c.req.valid("param");
-    const currentToken = readOrganizerSessionToken(c);
-    const { token } = deps.organizerAuth.lockList(currentToken, id);
-
-    if (token) {
-      setOrganizerSessionCookie(c, token, isProduction);
-    }
-    else {
-      clearOrganizerSessionCookie(c, isProduction);
-    }
+    revokeListSession(c, id);
 
     c.header("Cache-Control", "private, no-store");
     return c.json({ locked: true as const }, 200);
@@ -162,14 +168,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       throw new NotFoundError("Secret Santa List not found");
     }
 
-    const currentToken = readOrganizerSessionToken(c);
-    const { token } = deps.organizerAuth.lockList(currentToken, id);
-    if (token) {
-      setOrganizerSessionCookie(c, token, isProduction);
-    }
-    else {
-      clearOrganizerSessionCookie(c, isProduction);
-    }
+    revokeListSession(c, id);
 
     c.header("Cache-Control", "private, no-store");
     return c.body(null, 204);

@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Home, KeyRound, Lock } from "lucide";
+import { extractApiFormFailure } from "#features/lists/model/list-form";
 import { ApiClient, SecretSantaListSchema } from "#shared/api/client";
 import { ApiErrorDetailIssueSchema } from "#shared/api/errors";
 import { FairyLightsGarlandIllustration } from "#shared/illustrations/fairy-lights-garland";
@@ -59,9 +60,10 @@ const UnlockGateMessage = UiSchema.TaggedEnum({
   ChangedPassphrase: { value: Schema.Redacted(Schema.String) },
   ToggledReveal: {},
   Submitted: {},
-  SucceededUnlock: { list: SecretSantaListSchema },
-  ReportedMissing: {},
+  SucceededUnlock: { listId: Schema.String, list: SecretSantaListSchema },
+  ReportedMissing: { listId: Schema.String },
   FailedUnlock: {
+    listId: Schema.String,
     status: Schema.optional(Schema.Number),
     message: Schema.String,
     issues: Schema.optional(Schema.Array(ApiErrorDetailIssueSchema)),
@@ -93,29 +95,22 @@ class SubmitUnlockList extends Command.Service<SubmitUnlockList>()(
             Effect.flatMap((list) =>
               recentLists
                 .upsert({ id: list.id, name: list.name })
-                .pipe(Effect.as<UnlockGateMessage>(UnlockGateMessage.SucceededUnlock({ list }))),
+                .pipe(
+                  Effect.as<UnlockGateMessage>(UnlockGateMessage.SucceededUnlock({ listId, list })),
+                ),
             ),
             Effect.catch((err): Effect.Effect<UnlockGateMessage> => {
               if (err._tag === "NotFoundError") {
-                return Effect.succeed(UnlockGateMessage.ReportedMissing());
+                return Effect.succeed(UnlockGateMessage.ReportedMissing({ listId }));
               }
-              const message =
-                err._tag === "RateLimitedError"
-                  ? "Too many passphrase attempts. Please wait a minute and try again."
-                  : err._tag === "UnauthorizedError"
-                    ? err.message
-                    : "message" in err && typeof err.message === "string"
-                      ? err.message
-                      : "Could not unlock this Secret Santa List. Please try again.";
-              const status =
-                "status" in err && typeof err.status === "number" ? err.status : undefined;
-              const issues = err._tag === "ValidationError" ? err.issues : undefined;
-
               return Effect.succeed(
                 UnlockGateMessage.FailedUnlock({
-                  ...(status !== undefined ? { status } : {}),
-                  message,
-                  ...(issues !== undefined ? { issues } : {}),
+                  listId,
+                  ...extractApiFormFailure(err, {
+                    fallbackMessage: "Could not unlock this Secret Santa List. Please try again.",
+                    rateLimitMessage:
+                      "Too many passphrase attempts. Please wait a minute and try again.",
+                  }),
                 }),
               );
             }),
@@ -169,16 +164,27 @@ const PassphraseUnlockGateNoDeps = Html.component({
           }).run(SubmitUnlockList.make({ listId: $.props.listId, passphrase })),
       });
     },
-    SucceededUnlock: ($, { list }) =>
-      $.set({
+    SucceededUnlock: ($, { listId, list }) => {
+      if (listId !== $.props.listId) {
+        return $.model;
+      }
+      return $.set({
         form: UnlockValidation.init({ passphrase: Redacted.make("") }),
         revealed: false,
         submitting: false,
         formError: Option.none(),
-      }).emit(PassphraseUnlockGateEvents.Unlocked({ list })),
-    ReportedMissing: ($) =>
-      $.evolve({ submitting: false }).emit(PassphraseUnlockGateEvents.ListMissing()),
-    FailedUnlock: ($, { status, message, issues }) => {
+      }).emit(PassphraseUnlockGateEvents.Unlocked({ list }));
+    },
+    ReportedMissing: ($, { listId }) => {
+      if (listId !== $.props.listId) {
+        return $.model;
+      }
+      return $.evolve({ submitting: false }).emit(PassphraseUnlockGateEvents.ListMissing());
+    },
+    FailedUnlock: ($, { listId, status, message, issues }) => {
+      if (listId !== $.props.listId) {
+        return $.model;
+      }
       const applied = applyApiFormError(UnlockValidation, $.model.form, {
         _tag: status === 422 ? "ValidationError" : "ApiError",
         status,
@@ -239,6 +245,8 @@ const PassphraseUnlockGateNoDeps = Html.component({
                     field: validated.fields.passphrase,
                     disabled: model.submitting,
                     revealed: model.revealed,
+                    showLabel: "Show passphrase",
+                    hideLabel: "Hide passphrase",
                     onToggleReveal: UnlockGateMessage.ToggledReveal(),
                     onUpdate: (value) => UnlockGateMessage.ChangedPassphrase({ value }),
                   }),

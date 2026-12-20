@@ -134,9 +134,19 @@ describe("lists module (/api/v1/lists)", () => {
     const ctx = await createTestApp();
     cleanups.push(ctx.cleanup);
 
-    // Unknown ID returns 404
+    // Unknown ID returns 404 across GET, PATCH, and DELETE
     const unknownGet = await ctx.app.request("/api/v1/lists/00000000-0000-4000-8000-000000000000");
     expect(unknownGet.status).toBe(404);
+    const unknownPatch = await ctx.app.request("/api/v1/lists/00000000-0000-4000-8000-000000000000", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Nope" }),
+    });
+    expect(unknownPatch.status).toBe(404);
+    const unknownDelete = await ctx.app.request("/api/v1/lists/00000000-0000-4000-8000-000000000000", {
+      method: "DELETE",
+    });
+    expect(unknownDelete.status).toBe(404);
 
     // Create List A and List B
     const createA = await ctx.app.request("/api/v1/lists", {
@@ -161,7 +171,7 @@ describe("lists module (/api/v1/lists)", () => {
     const tokenB = extractSessionCookieValue(createB);
     const listB = await createB.json() as { id: string };
 
-    // Unauthenticated GET returns 401 LIST_LOCKED without leaking list name
+    // Unauthenticated GET, PATCH, and DELETE return 401 LIST_LOCKED without leaking list name
     const lockedRes = await ctx.app.request(`/api/v1/lists/${listA.id}`);
     expect(lockedRes.status).toBe(401);
     const lockedBody = await lockedRes.text();
@@ -169,6 +179,20 @@ describe("lists module (/api/v1/lists)", () => {
     expect(JSON.parse(lockedBody)).toMatchObject({
       error: { code: "LIST_LOCKED" },
     });
+
+    const lockedPatch = await ctx.app.request(`/api/v1/lists/${listA.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Hijacked" }),
+    });
+    expect(lockedPatch.status).toBe(401);
+    expect(await lockedPatch.json()).toMatchObject({ error: { code: "LIST_LOCKED" } });
+
+    const lockedDelete = await ctx.app.request(`/api/v1/lists/${listA.id}`, {
+      method: "DELETE",
+    });
+    expect(lockedDelete.status).toBe(401);
+    expect(await lockedDelete.json()).toMatchObject({ error: { code: "LIST_LOCKED" } });
 
     // Session for List B cannot access List A
     const crossListRes = await ctx.app.request(`/api/v1/lists/${listA.id}`, {
@@ -324,5 +348,32 @@ describe("lists module (/api/v1/lists)", () => {
     expect(shortPassRes.status).toBe(422);
     const body = await shortPassRes.json() as { error: { code: string; details: unknown[] } };
     expect(body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("sets Secure attribute on session cookie when NODE_ENV is production", async () => {
+    const ctx = await createTestApp();
+    cleanups.push(ctx.cleanup);
+
+    // Override NODE_ENV on deps passed to createApp while keeping :memory: PGlite
+    const prodCtx = await createTestApp(undefined, {
+      env: { ...ctx.env, NODE_ENV: "production" },
+    });
+    cleanups.push(prodCtx.cleanup);
+
+    const res = await prodCtx.app.request("/api/v1/lists", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Production Holiday List",
+        passphrase: "prod-secret-passphrase",
+      }),
+    });
+
+    expect(res.status).toBe(201);
+    const setCookie = res.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain("Secure");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).toContain("Path=/");
   });
 });

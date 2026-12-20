@@ -405,7 +405,7 @@
 
 @keyframes snowfall-drift {
   0% {
-    transform: translate3d(0, -10%, 0);
+    transform: translate3d(0, -2vh, 0);
     opacity: 0;
   }
   12% {
@@ -415,7 +415,7 @@
     opacity: 0.75;
   }
   100% {
-    transform: translate3d(18px, 110%, 0);
+    transform: translate3d(18px, 105vh, 0);
     opacity: 0;
   }
 }
@@ -526,6 +526,8 @@
 }
 
 @utility animate-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
   animation: fairy-twinkle 2.8s ease-in-out infinite;
 
   @media (prefers-reduced-motion: reduce) {

@@ -92,12 +92,7 @@ describe("HomeRoutePage (/)", () => {
           ]);
 
           const router = yield* Router.Router;
-          expect(router.location().url).toBe(
-            AppRoute.ListDetail.href({
-              params: { id: "550e8400-e29b-41d4-a716-446655440000" },
-              search: { created: "1" },
-            }),
-          );
+          expect(router.location().url).toBe("/lists/550e8400-e29b-41d4-a716-446655440000");
 
           // Automatically unlocked on /lists/:id with one-time Copy Manage Link banner
           yield* play

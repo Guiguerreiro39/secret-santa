@@ -3,7 +3,6 @@ import * as Component from "@effect/ui/Component";
 import * as Head from "@effect/ui/Head";
 import * as Html from "@effect/ui/html/Html";
 import * as Router from "@effect/ui/Router";
-import * as Subscription from "@effect/ui/Subscription";
 import * as UiSchema from "@effect/ui/UiSchema";
 import * as Validation from "@effect/ui/Validation";
 import * as View from "@effect/ui/View";
@@ -12,7 +11,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import {
   Calendar,
   Check,
@@ -26,6 +24,11 @@ import {
   Users,
   X,
 } from "lucide";
+import {
+  extractApiFormFailure,
+  LIST_DETAILS_VALIDATION_FIELDS,
+  trimToNull,
+} from "#features/lists/model/list-form";
 import {
   PassphraseUnlockGate,
   PassphraseUnlockGateEvents,
@@ -81,34 +84,7 @@ import { RoutePendingView } from "#shared/ui/router-feedback";
 import { Separator } from "#shared/ui/separator";
 import { Spinner } from "#shared/ui/spinner";
 
-const EditListValidation = Validation.make(
-  {
-    name: {
-      required: "List name is required",
-      rules: [
-        [(value) => value.trim().length > 0, "List name is required"],
-        [(value) => value.trim().length <= 120, "List name must be 120 characters or fewer"],
-      ],
-    },
-    exchangeDate: {
-      rules: [
-        [(value) => value.trim().length <= 64, "Exchange date must be 64 characters or fewer"],
-      ],
-    },
-    budget: {
-      rules: [[(value) => value.trim().length <= 64, "Budget must be 64 characters or fewer"]],
-    },
-    description: {
-      rules: [
-        [
-          (value) => value.trim().length <= 1000,
-          "Holiday message must be 1,000 characters or fewer",
-        ],
-      ],
-    },
-  },
-  { mode: "onBlur" },
-);
+const EditListValidation = Validation.make(LIST_DETAILS_VALIDATION_FIELDS, { mode: "onBlur" });
 
 const EditListFormRef = Html.ref("EditListDetailsForm", "form");
 
@@ -118,6 +94,12 @@ export const ListDetailProps = Schema.Struct({
 });
 export type ListDetailProps = typeof ListDetailProps.Type;
 
+const RequestGuardSchema = Schema.Struct({
+  seq: Schema.Number,
+  listId: Schema.String,
+});
+type RequestGuard = typeof RequestGuardSchema.Type;
+
 const WorkspaceStatusSchema = Schema.Literals([
   "loading",
   "locked",
@@ -126,19 +108,18 @@ const WorkspaceStatusSchema = Schema.Literals([
   "unlocked",
 ]);
 
-const ListDetailMessage = UiSchema.TaggedEnum({
+export const ListDetailMessage = UiSchema.TaggedEnum({
   LoadedOrigin: { origin: Schema.String },
-  RouteChanged: { id: Schema.String, created: Schema.Boolean },
-  CompletedLoadList: { seq: Schema.Number, listId: Schema.String, list: SecretSantaListSchema },
-  ReportedLocked: { seq: Schema.Number, listId: Schema.String },
-  ReportedNotFound: { seq: Schema.Number, listId: Schema.String },
-  FailedLoadList: { seq: Schema.Number, listId: Schema.String, message: Schema.String },
+  CompletedLoadList: { guard: RequestGuardSchema, list: SecretSantaListSchema },
+  ReportedLocked: { guard: RequestGuardSchema },
+  ReportedNotFound: { guard: RequestGuardSchema },
+  FailedLoadList: { guard: RequestGuardSchema, message: Schema.String },
   ClickedRetryLoad: {},
   GateUnlocked: { list: SecretSantaListSchema },
   GateReportedMissing: {},
   DismissedCreatedBanner: {},
   ClickedCopyManageLink: {},
-  CompletedCopyManageLink: { copied: Schema.Boolean },
+  CompletedCopyManageLink: { guard: RequestGuardSchema, copied: Schema.Boolean },
   SetEditDialogOpen: { open: Schema.Boolean },
   ChangedEditName: { value: Schema.String },
   BlurredEditName: {},
@@ -149,22 +130,20 @@ const ListDetailMessage = UiSchema.TaggedEnum({
   ChangedEditDescription: { value: Schema.String },
   BlurredEditDescription: {},
   SubmittedEditList: {},
-  SucceededEditList: { seq: Schema.Number, listId: Schema.String, list: SecretSantaListSchema },
+  SucceededEditList: { guard: RequestGuardSchema, list: SecretSantaListSchema },
   FailedEditList: {
-    seq: Schema.Number,
-    listId: Schema.String,
+    guard: RequestGuardSchema,
     status: Schema.optional(Schema.Number),
     message: Schema.String,
     issues: Schema.optional(Schema.Array(ApiErrorDetailIssueSchema)),
   },
   ClickedLockList: {},
-  CompletedLockList: { seq: Schema.Number, listId: Schema.String },
-  FailedLockList: { seq: Schema.Number, listId: Schema.String, message: Schema.String },
+  CompletedLockList: { guard: RequestGuardSchema },
+  FailedLockList: { guard: RequestGuardSchema, message: Schema.String },
   SetDeleteDialogOpen: { open: Schema.Boolean },
   ConfirmedDeleteList: {},
-  SucceededDeleteList: {},
-  FailedDeleteList: { seq: Schema.Number, listId: Schema.String, message: Schema.String },
-  IgnoredRoute: {},
+  SucceededDeleteList: { guard: RequestGuardSchema },
+  FailedDeleteList: { guard: RequestGuardSchema, message: Schema.String },
 });
 type ListDetailMessage = typeof ListDetailMessage.Type;
 
@@ -177,7 +156,14 @@ function initEditFormFromList(list: SecretSantaList | null) {
   });
 }
 
-class ReadClipboardOrigin extends Command.Service<ReadClipboardOrigin>()(
+function isCurrentGuard(
+  model: { readonly requestSeq: number; readonly listId: string },
+  guard: RequestGuard,
+): boolean {
+  return guard.seq === model.requestSeq && guard.listId === model.listId;
+}
+
+export class ReadClipboardOrigin extends Command.Service<ReadClipboardOrigin>()(
   "routes/list-detail/ReadClipboardOrigin",
   {
     success: ListDetailMessage,
@@ -194,10 +180,33 @@ class ReadClipboardOrigin extends Command.Service<ReadClipboardOrigin>()(
   );
 }
 
-class FetchListDetail extends Command.Service<FetchListDetail>()(
+class ClearCreatedQueryParam extends Command.Service<ClearCreatedQueryParam>()(
+  "routes/list-detail/ClearCreatedQueryParam",
+  {
+    args: { listId: Schema.String },
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const router = yield* Router.Router;
+      return ({ listId }) => router.replace(AppRoute.ListDetail({ params: { id: listId } }));
+    }),
+  );
+}
+
+class NavigateHome extends Command.Service<NavigateHome>()("routes/list-detail/NavigateHome") {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const router = yield* Router.Router;
+      return () => router.push(AppRoute.Home());
+    }),
+  );
+}
+
+export class FetchListDetail extends Command.Service<FetchListDetail>()(
   "routes/list-detail/FetchListDetail",
   {
-    args: { listId: Schema.String, seq: Schema.Number },
+    args: { guard: RequestGuardSchema },
     success: ListDetailMessage,
   },
 ) {
@@ -206,33 +215,31 @@ class FetchListDetail extends Command.Service<FetchListDetail>()(
       const api = yield* ApiClient;
       const recentLists = yield* RecentListsStorage;
 
-      return ({ listId, seq }) =>
-        api.getList(listId).pipe(
+      return ({ guard }) =>
+        api.getList(guard.listId).pipe(
           Effect.flatMap((list) =>
             recentLists
               .upsert({ id: list.id, name: list.name })
               .pipe(
-                Effect.as<ListDetailMessage>(
-                  ListDetailMessage.CompletedLoadList({ seq, listId, list }),
-                ),
+                Effect.as<ListDetailMessage>(ListDetailMessage.CompletedLoadList({ guard, list })),
               ),
           ),
           Effect.catch((err): Effect.Effect<ListDetailMessage> => {
             if (err._tag === "UnauthorizedError") {
-              return Effect.succeed(ListDetailMessage.ReportedLocked({ seq, listId }));
+              return Effect.succeed(ListDetailMessage.ReportedLocked({ guard }));
             }
             if (err._tag === "NotFoundError") {
               return recentLists
-                .remove(listId)
-                .pipe(Effect.as(ListDetailMessage.ReportedNotFound({ seq, listId })));
+                .remove(guard.listId)
+                .pipe(Effect.as(ListDetailMessage.ReportedNotFound({ guard })));
             }
-            const message =
-              err._tag === "RateLimitedError"
-                ? "Too many requests right now. Please wait a moment and try again."
-                : "message" in err && typeof err.message === "string"
-                  ? err.message
-                  : "Unable to load this Secret Santa List.";
-            return Effect.succeed(ListDetailMessage.FailedLoadList({ seq, listId, message }));
+            const failure = extractApiFormFailure(err, {
+              fallbackMessage: "Unable to load this Secret Santa List.",
+              rateLimitMessage: "Too many requests right now. Please wait a moment and try again.",
+            });
+            return Effect.succeed(
+              ListDetailMessage.FailedLoadList({ guard, message: failure.message }),
+            );
           }),
         );
     }),
@@ -242,7 +249,7 @@ class FetchListDetail extends Command.Service<FetchListDetail>()(
 class CopyManageLink extends Command.Service<CopyManageLink>()(
   "routes/list-detail/CopyManageLink",
   {
-    args: { url: Schema.String },
+    args: { guard: RequestGuardSchema, url: Schema.String },
     success: ListDetailMessage,
   },
 ) {
@@ -251,7 +258,7 @@ class CopyManageLink extends Command.Service<CopyManageLink>()(
       const clipboard = yield* ClipboardService;
       const toaster = yield* Toaster;
 
-      return ({ url }) =>
+      return ({ guard, url }) =>
         clipboard.writeText(url).pipe(
           Effect.tap((copied) =>
             toaster.add({
@@ -263,41 +270,39 @@ class CopyManageLink extends Command.Service<CopyManageLink>()(
               type: copied ? "success" : "warning",
             }),
           ),
-          Effect.map((copied) => ListDetailMessage.CompletedCopyManageLink({ copied })),
+          Effect.map((copied) => ListDetailMessage.CompletedCopyManageLink({ guard, copied })),
         );
     }),
   );
 }
 
-class SaveEditList extends Command.Service<SaveEditList>()("routes/list-detail/SaveEditList", {
-  args: {
-    seq: Schema.Number,
-    listId: Schema.String,
-    name: Schema.String,
-    exchangeDate: Schema.String,
-    budget: Schema.String,
-    description: Schema.String,
+export class SaveEditList extends Command.Service<SaveEditList>()(
+  "routes/list-detail/SaveEditList",
+  {
+    args: {
+      guard: RequestGuardSchema,
+      name: Schema.String,
+      exchangeDate: Schema.String,
+      budget: Schema.String,
+      description: Schema.String,
+    },
+    success: ListDetailMessage,
   },
-  success: ListDetailMessage,
-}) {
+) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const api = yield* ApiClient;
       const recentLists = yield* RecentListsStorage;
       const toaster = yield* Toaster;
 
-      return ({ seq, listId, name, exchangeDate, budget, description }) => {
-        const trimmedDate = exchangeDate.trim();
-        const trimmedBudget = budget.trim();
-        const trimmedDesc = description.trim();
-
-        return api
-          .updateList(listId, {
+      return ({ guard, name, exchangeDate, budget, description }) =>
+        api
+          .updateList(guard.listId, {
             payload: {
               name: name.trim(),
-              exchangeDate: trimmedDate.length > 0 ? trimmedDate : null,
-              budget: trimmedBudget.length > 0 ? trimmedBudget : null,
-              description: trimmedDesc.length > 0 ? trimmedDesc : null,
+              exchangeDate: trimToNull(exchangeDate),
+              budget: trimToNull(budget),
+              description: trimToNull(description),
             },
           })
           .pipe(
@@ -311,45 +316,34 @@ class SaveEditList extends Command.Service<SaveEditList>()("routes/list-detail/S
                     type: "success",
                   }),
                 ),
-                Effect.as<ListDetailMessage>(
-                  ListDetailMessage.SucceededEditList({ seq, listId, list }),
-                ),
+                Effect.as<ListDetailMessage>(ListDetailMessage.SucceededEditList({ guard, list })),
               ),
             ),
             Effect.catch((err): Effect.Effect<ListDetailMessage> => {
               if (err._tag === "UnauthorizedError") {
-                return Effect.succeed(ListDetailMessage.ReportedLocked({ seq, listId }));
+                return Effect.succeed(ListDetailMessage.ReportedLocked({ guard }));
               }
               if (err._tag === "NotFoundError") {
-                return Effect.succeed(ListDetailMessage.ReportedNotFound({ seq, listId }));
+                return Effect.succeed(ListDetailMessage.ReportedNotFound({ guard }));
               }
-              const message =
-                "message" in err && typeof err.message === "string"
-                  ? err.message
-                  : "Unable to save list changes.";
-              const status =
-                "status" in err && typeof err.status === "number" ? err.status : undefined;
-              const issues = err._tag === "ValidationError" ? err.issues : undefined;
               return Effect.succeed(
                 ListDetailMessage.FailedEditList({
-                  seq,
-                  listId,
-                  ...(status !== undefined ? { status } : {}),
-                  message,
-                  ...(issues !== undefined ? { issues } : {}),
+                  guard,
+                  ...extractApiFormFailure(err, {
+                    fallbackMessage: "Unable to save list changes.",
+                  }),
                 }),
               );
             }),
           );
-      };
     }),
   );
 }
 
-class LockCurrentList extends Command.Service<LockCurrentList>()(
+export class LockCurrentList extends Command.Service<LockCurrentList>()(
   "routes/list-detail/LockCurrentList",
   {
-    args: { seq: Schema.Number, listId: Schema.String },
+    args: { guard: RequestGuardSchema },
     success: ListDetailMessage,
   },
 ) {
@@ -358,30 +352,33 @@ class LockCurrentList extends Command.Service<LockCurrentList>()(
       const api = yield* ApiClient;
       const toaster = yield* Toaster;
 
-      return ({ seq, listId }) =>
-        api.lockList(listId).pipe(
+      return ({ guard }) =>
+        api.lockList(guard.listId).pipe(
           Effect.tap(() =>
             toaster.add({
-              id: `list-locked-${listId}`,
+              id: `list-locked-${guard.listId}`,
               title: "List locked on this browser",
               description: "Enter your List Passphrase to unlock it again.",
               type: "info",
             }),
           ),
-          Effect.as<ListDetailMessage>(ListDetailMessage.CompletedLockList({ seq, listId })),
-          Effect.catch(
-            (err): Effect.Effect<ListDetailMessage> =>
-              Effect.succeed(
-                ListDetailMessage.FailedLockList({
-                  seq,
-                  listId,
-                  message:
-                    "message" in err && typeof err.message === "string"
-                      ? err.message
-                      : "Unable to lock this list right now.",
-                }),
-              ),
-          ),
+          Effect.as<ListDetailMessage>(ListDetailMessage.CompletedLockList({ guard })),
+          Effect.catch((err): Effect.Effect<ListDetailMessage> => {
+            const failure = extractApiFormFailure(err, {
+              fallbackMessage: "Unable to lock this list right now. Please try again.",
+              rateLimitMessage: "Too many requests right now. Please wait a moment and try again.",
+            });
+            return toaster
+              .add({
+                id: `list-lock-failed-${guard.listId}`,
+                title: "Could not lock list",
+                description: failure.message,
+                type: "error",
+              })
+              .pipe(
+                Effect.as(ListDetailMessage.FailedLockList({ guard, message: failure.message })),
+              );
+          }),
         );
     }),
   );
@@ -390,7 +387,7 @@ class LockCurrentList extends Command.Service<LockCurrentList>()(
 class DeleteCurrentList extends Command.Service<DeleteCurrentList>()(
   "routes/list-detail/DeleteCurrentList",
   {
-    args: { seq: Schema.Number, listId: Schema.String, listName: Schema.String },
+    args: { guard: RequestGuardSchema, listName: Schema.String },
     success: ListDetailMessage,
   },
 ) {
@@ -399,42 +396,36 @@ class DeleteCurrentList extends Command.Service<DeleteCurrentList>()(
       const api = yield* ApiClient;
       const recentLists = yield* RecentListsStorage;
       const toaster = yield* Toaster;
-      const router = yield* Router.Router;
 
-      return ({ seq, listId, listName }) =>
-        api.deleteList(listId).pipe(
+      return ({ guard, listName }) =>
+        api.deleteList(guard.listId).pipe(
           Effect.flatMap(() =>
-            recentLists.remove(listId).pipe(
+            recentLists.remove(guard.listId).pipe(
               Effect.tap(() =>
                 toaster.add({
-                  id: `list-deleted-${listId}`,
+                  id: `list-deleted-${guard.listId}`,
                   title: "Secret Santa List deleted",
                   description: `${listName} and all its data have been permanently removed.`,
                   type: "info",
                 }),
               ),
-              Effect.flatMap(() => router.push(AppRoute.Home())),
-              Effect.as<ListDetailMessage>(ListDetailMessage.SucceededDeleteList()),
+              Effect.as<ListDetailMessage>(ListDetailMessage.SucceededDeleteList({ guard })),
             ),
           ),
           Effect.catch((err): Effect.Effect<ListDetailMessage> => {
             if (err._tag === "UnauthorizedError") {
-              return Effect.succeed(ListDetailMessage.ReportedLocked({ seq, listId }));
+              return Effect.succeed(ListDetailMessage.ReportedLocked({ guard }));
             }
             if (err._tag === "NotFoundError") {
               return recentLists
-                .remove(listId)
-                .pipe(Effect.as(ListDetailMessage.ReportedNotFound({ seq, listId })));
+                .remove(guard.listId)
+                .pipe(Effect.as(ListDetailMessage.ReportedNotFound({ guard })));
             }
+            const failure = extractApiFormFailure(err, {
+              fallbackMessage: "Could not delete this Secret Santa List.",
+            });
             return Effect.succeed(
-              ListDetailMessage.FailedDeleteList({
-                seq,
-                listId,
-                message:
-                  "message" in err && typeof err.message === "string"
-                    ? err.message
-                    : "Could not delete this Secret Santa List.",
-              }),
+              ListDetailMessage.FailedDeleteList({ guard, message: failure.message }),
             );
           }),
         );
@@ -444,6 +435,8 @@ class DeleteCurrentList extends Command.Service<DeleteCurrentList>()(
 
 const ListDetailCommandsLayer = Layer.mergeAll(
   ReadClipboardOrigin.layer,
+  ClearCreatedQueryParam.layer,
+  NavigateHome.layer,
   FetchListDetail.layer,
   CopyManageLink.layer,
   SaveEditList.layer,
@@ -451,38 +444,13 @@ const ListDetailCommandsLayer = Layer.mergeAll(
   DeleteCurrentList.layer,
 );
 
-const listRouteChangesSubscription = Subscription.make(
-  "routes/list-detail/route-changes",
-  Stream.unwrap(
-    Router.Router.use((router) =>
-      Effect.succeed(
-        router.changes.pipe(
-          Stream.drop(1),
-          Stream.map((location) => {
-            const resolved = AppRoute.resolve(location.url);
-            if (Option.isSome(resolved) && resolved.value.route._tag === "ListDetail") {
-              return ListDetailMessage.RouteChanged({
-                id: resolved.value.route.params.id,
-                created: resolved.value.route.search.created === "1",
-              });
-            }
-            return ListDetailMessage.IgnoredRoute();
-          }),
-        ),
-      ),
-    ),
-  ),
-);
-
-function buildInitialModel(id: string, created: boolean, seq: number, origin: string) {
+function resetUnlockedState(nextSeq: number) {
   return {
-    listId: id,
-    requestSeq: seq,
-    origin,
-    status: "loading" as const,
+    requestSeq: nextSeq,
     list: null as SecretSantaList | null,
     loadError: Option.none<string>(),
-    showCreatedBanner: created,
+    actionError: Option.none<string>(),
+    showCreatedBanner: false,
     copiedManageLink: false,
     editDialogOpen: false,
     editForm: initEditFormFromList(null),
@@ -495,7 +463,17 @@ function buildInitialModel(id: string, created: boolean, seq: number, origin: st
   };
 }
 
-const ListDetailRoutePageNoDeps = Html.component({
+function buildInitialModel(id: string, created: boolean, seq: number, origin: string) {
+  return {
+    listId: id,
+    origin,
+    status: "loading" as const,
+    ...resetUnlockedState(seq),
+    showCreatedBanner: created,
+  };
+}
+
+export const ListDetailRoutePageNoDeps = Html.component({
   name: "ListDetailRoutePage",
   props: ListDetailProps,
   model: Schema.Struct({
@@ -505,6 +483,7 @@ const ListDetailRoutePageNoDeps = Html.component({
     status: WorkspaceStatusSchema,
     list: Schema.NullOr(SecretSantaListSchema),
     loadError: Schema.Option(Schema.String),
+    actionError: Schema.Option(Schema.String),
     showCreatedBanner: Schema.Boolean,
     copiedManageLink: Schema.Boolean,
     editDialogOpen: Schema.Boolean,
@@ -521,61 +500,46 @@ const ListDetailRoutePageNoDeps = Html.component({
   init: ($) =>
     $.set(buildInitialModel($.props.id, $.props.created, 1, "")).run(
       ReadClipboardOrigin.make(),
-      FetchListDetail.make({ listId: $.props.id, seq: 1 }),
+      FetchListDetail.make({ guard: { seq: 1, listId: $.props.id } }),
     ),
   update: {
     LoadedOrigin: ($, { origin }) => $.evolve({ origin }),
-    RouteChanged: ($, { id, created }) => {
-      if (id === $.model.listId) {
+    CompletedLoadList: ($, { guard, list }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
-      const nextSeq = $.model.requestSeq + 1;
-      return $.set(buildInitialModel(id, created, nextSeq, $.model.origin)).run(
-        FetchListDetail.make({ listId: id, seq: nextSeq }),
-      );
-    },
-    CompletedLoadList: ($, { seq, listId, list }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
-        return $.model;
-      }
-      return $.evolve({
+      const next = $.evolve({
         status: "unlocked",
         list,
         loadError: Option.none(),
+        actionError: Option.none(),
         editForm: initEditFormFromList(list),
       });
+      // Strip `?created=1` once shown so refreshing or bookmarking never resurrects the one-time banner.
+      return $.model.showCreatedBanner
+        ? next.run(ClearCreatedQueryParam.make({ listId: guard.listId }))
+        : next;
     },
-    ReportedLocked: ($, { seq, listId }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    ReportedLocked: ($, { guard }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
       return $.evolve({
         status: "locked",
-        list: null,
-        loadError: Option.none(),
-        editDialogOpen: false,
-        editSubmitting: false,
-        deleteDialogOpen: false,
-        deleting: false,
-        locking: false,
+        ...resetUnlockedState($.model.requestSeq + 1),
       });
     },
-    ReportedNotFound: ($, { seq, listId }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    ReportedNotFound: ($, { guard }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
       return $.evolve({
         status: "not_found",
-        list: null,
-        loadError: Option.none(),
-        editDialogOpen: false,
-        deleteDialogOpen: false,
-        deleting: false,
-        locking: false,
+        ...resetUnlockedState($.model.requestSeq + 1),
       });
     },
-    FailedLoadList: ($, { seq, listId, message }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    FailedLoadList: ($, { guard, message }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
       return $.evolve({
@@ -590,35 +554,53 @@ const ListDetailRoutePageNoDeps = Html.component({
         status: "loading",
         requestSeq: nextSeq,
         loadError: Option.none(),
-      }).run(FetchListDetail.make({ listId: $.model.listId, seq: nextSeq }));
+      }).run(FetchListDetail.make({ guard: { seq: nextSeq, listId: $.model.listId } }));
     },
-    GateUnlocked: ($, { list }) =>
-      $.evolve({
+    GateUnlocked: ($, { list }) => {
+      const next = $.evolve({
         status: "unlocked",
+        requestSeq: $.model.requestSeq + 1,
         list,
         loadError: Option.none(),
+        actionError: Option.none(),
         editForm: initEditFormFromList(list),
-      }),
+      });
+      return $.model.showCreatedBanner
+        ? next.run(ClearCreatedQueryParam.make({ listId: $.model.listId }))
+        : next;
+    },
     GateReportedMissing: ($) =>
       $.evolve({
         status: "not_found",
-        list: null,
-        loadError: Option.none(),
+        ...resetUnlockedState($.model.requestSeq + 1),
       }),
     DismissedCreatedBanner: ($) => $.evolve({ showCreatedBanner: false }),
     ClickedCopyManageLink: ($) => {
       const path = AppRoute.ListDetail.href({ params: { id: $.model.listId } });
       const url = $.model.origin ? `${$.model.origin}${path}` : path;
-      return $.run(CopyManageLink.make({ url }));
+      return $.run(
+        CopyManageLink.make({
+          guard: { seq: $.model.requestSeq, listId: $.model.listId },
+          url,
+        }),
+      );
     },
-    CompletedCopyManageLink: ($, { copied }) => $.evolve({ copiedManageLink: copied }),
-    SetEditDialogOpen: ($, { open }) =>
-      $.evolve({
+    CompletedCopyManageLink: ($, { guard, copied }) => {
+      if (!isCurrentGuard($.model, guard)) {
+        return $.model;
+      }
+      return $.evolve({ copiedManageLink: copied });
+    },
+    SetEditDialogOpen: ($, { open }) => {
+      if (!open && $.model.editSubmitting) {
+        return $.model;
+      }
+      return $.evolve({
         editDialogOpen: open,
-        editSubmitting: false,
         editError: Option.none(),
         ...(open ? { editForm: initEditFormFromList($.model.list) } : {}),
-      }),
+      });
+    },
     ChangedEditName: ($, { value }) =>
       $.evolve({
         editForm: EditListValidation.change("name", value),
@@ -659,15 +641,14 @@ const ListDetailRoutePageNoDeps = Html.component({
             editError: Option.none(),
           }).run(
             SaveEditList.make({
-              seq: $.model.requestSeq,
-              listId: $.model.listId,
+              guard: { seq: $.model.requestSeq, listId: $.model.listId },
               ...values,
             }),
           ),
       });
     },
-    SucceededEditList: ($, { seq, listId, list }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    SucceededEditList: ($, { guard, list }) => {
+      if (!isCurrentGuard($.model, guard) || $.model.status !== "unlocked") {
         return $.model;
       }
       return $.evolve({
@@ -678,8 +659,8 @@ const ListDetailRoutePageNoDeps = Html.component({
         editForm: initEditFormFromList(list),
       });
     },
-    FailedEditList: ($, { seq, listId, status, message, issues }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    FailedEditList: ($, { guard, status, message, issues }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
       const applied = applyApiFormError(EditListValidation, $.model.editForm, {
@@ -698,54 +679,64 @@ const ListDetailRoutePageNoDeps = Html.component({
       if ($.model.locking) {
         return $.model;
       }
-      return $.evolve({ locking: true }).run(
-        LockCurrentList.make({ seq: $.model.requestSeq, listId: $.model.listId }),
-      );
+      const nextSeq = $.model.requestSeq + 1;
+      return $.evolve({
+        locking: true,
+        requestSeq: nextSeq,
+        actionError: Option.none(),
+      }).run(LockCurrentList.make({ guard: { seq: nextSeq, listId: $.model.listId } }));
     },
-    CompletedLockList: ($, { seq, listId }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    CompletedLockList: ($, { guard }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
       return $.evolve({
         status: "locked",
-        list: null,
-        locking: false,
-        showCreatedBanner: false,
-        editDialogOpen: false,
-        deleteDialogOpen: false,
+        ...resetUnlockedState($.model.requestSeq + 1),
       });
     },
-    FailedLockList: ($, { seq, listId, message }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    FailedLockList: ($, { guard, message }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
       return $.evolve({
         locking: false,
-        loadError: Option.some(message),
+        actionError: Option.some(message),
       });
     },
-    SetDeleteDialogOpen: ($, { open }) =>
-      $.evolve({
+    SetDeleteDialogOpen: ($, { open }) => {
+      if (!open && $.model.deleting) {
+        return $.model;
+      }
+      return $.evolve({
         deleteDialogOpen: open,
-        ...(open
-          ? { deleteError: Option.none() }
-          : { deleting: false, deleteError: Option.none() }),
-      }),
+        deleteError: Option.none(),
+      });
+    },
     ConfirmedDeleteList: ($) => {
       if ($.model.deleting || $.model.list === null) {
         return $.model;
       }
-      return $.evolve({ deleting: true, deleteError: Option.none() }).run(
+      const nextSeq = $.model.requestSeq + 1;
+      return $.evolve({
+        deleting: true,
+        requestSeq: nextSeq,
+        deleteError: Option.none(),
+      }).run(
         DeleteCurrentList.make({
-          seq: $.model.requestSeq,
-          listId: $.model.listId,
+          guard: { seq: nextSeq, listId: $.model.listId },
           listName: $.model.list.name,
         }),
       );
     },
-    SucceededDeleteList: ($) => $.evolve({ deleting: false, deleteDialogOpen: false }),
-    FailedDeleteList: ($, { seq, listId, message }) => {
-      if (seq !== $.model.requestSeq || listId !== $.model.listId) {
+    SucceededDeleteList: ($, { guard }) => {
+      if (!isCurrentGuard($.model, guard)) {
+        return $.model;
+      }
+      return $.evolve({ deleting: false, deleteDialogOpen: false }).run(NavigateHome.make());
+    },
+    FailedDeleteList: ($, { guard, message }) => {
+      if (!isCurrentGuard($.model, guard)) {
         return $.model;
       }
       return $.evolve({
@@ -753,9 +744,7 @@ const ListDetailRoutePageNoDeps = Html.component({
         deleteError: Option.some(message),
       });
     },
-    IgnoredRoute: ($) => $.model,
   },
-  subscriptions: () => [listRouteChangesSubscription],
   head: ({ model }) => [
     Head.title(
       model.status === "unlocked" && model.list !== null
@@ -864,6 +853,8 @@ const ListDetailRoutePageNoDeps = Html.component({
           }
 
           return h.div.class("space-y-8").children(
+            FormErrorBanner(h, { error: model.actionError }),
+
             // One-time "Copy Manage Link" Callout Banner
             model.showCreatedBanner
               ? h.section

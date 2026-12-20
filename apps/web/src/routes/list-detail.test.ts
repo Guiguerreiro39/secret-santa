@@ -2,10 +2,20 @@ import * as HtmlLocator from "@effect/ui/html/testing/HtmlLocator";
 import * as HtmlPlay from "@effect/ui/html/testing/HtmlPlay";
 import * as Router from "@effect/ui/Router";
 import * as Locator from "@effect/ui/testing/Locator";
+import * as Story from "@effect/ui/testing/Story";
 import * as TestHost from "@effect/ui/testing/TestHost";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { App } from "#app/app";
+import {
+  FetchListDetail,
+  ListDetailMessage,
+  ListDetailRoutePageNoDeps,
+  LockCurrentList,
+  ReadClipboardOrigin,
+  SaveEditList,
+} from "#routes/list-detail";
 import type { SecretSantaList } from "#shared/api/client";
 import { ClipboardService } from "#shared/lib/clipboard";
 import { RecentListsStorage } from "#shared/lib/recent-lists";
@@ -112,7 +122,6 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           const play = yield* HtmlPlay.make(App, {
             route: AppRoute.ListDetail({
               params: { id: "list-alpha" },
-              search: { created: "1" },
             }),
           });
           yield* TestHost.settle;
@@ -141,7 +150,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
             )
             .toExist();
 
-          // Correct passphrase unlocks workspace + displays one-time Copy Manage Link banner
+          // Correct passphrase unlocks workspace
           yield* play.type(HtmlLocator.label("List Passphrase"), "reindeer-2026");
           yield* play.click(HtmlLocator.role("button", { name: "Unlock List" }));
           yield* TestHost.settle;
@@ -150,20 +159,11 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Alpha Family Secret Santa" }))
             .toExist();
-          yield* play.expect(Locator.testId("manage-link-banner")).toExist();
 
-          // Copy Manage Link copies clean URL (without ?created=1)
-          yield* play.click(
-            HtmlLocator.role("button", { name: "Copy Manage Link" }).pipe(
-              Locator.inside(Locator.testId("manage-link-banner")),
-            ),
-          );
+          // Copy Manage Link from header copies clean URL
+          yield* play.click(HtmlLocator.role("button", { name: "Copy Manage Link" }));
           yield* TestHost.settle;
           expect(yield* clipboard.copied()).toEqual(["https://santa.example.com/lists/list-alpha"]);
-
-          // Dismiss banner
-          yield* play.click(HtmlLocator.role("button", { name: "Dismiss manage link reminder" }));
-          yield* play.expect(Locator.testId("manage-link-banner")).toBeAbsent();
 
           // Edit List Details via Dialog
           yield* play.click(HtmlLocator.role("button", { name: "Edit Details" }));
@@ -204,7 +204,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           Effect.scoped,
           Effect.provide(
             makeAppTestLayer({
-              url: "/lists/list-alpha?created=1",
+              url: "/lists/list-alpha",
               httpClient: fakeHttp,
               clipboard,
             }),
@@ -274,6 +274,12 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Alpha Family Secret Santa" }))
             .toExist();
+          yield* play.expect(Locator.testId("manage-link-banner")).toExist();
+
+          // ?created=1 is stripped from URL so reloading won't resurrect the one-time banner
+          const routerBeforeNav = yield* Router.Router;
+          expect(routerBeforeNav.location().url).toBe("/lists/list-alpha");
+
           yield* play.click(HtmlLocator.role("button", { name: "Edit Details" }));
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Edit Secret Santa List Details" }))
@@ -302,5 +308,110 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           ),
         );
       }),
+  );
+
+  it.effect(
+    "surfaces visible error feedback when Lock List fails instead of failing silently",
+    () =>
+      Effect.gen(function* () {
+        const fakeHttp = makeTestHttpClient({
+          "GET /api/v1/lists/list-alpha": () => jsonResponse(LIST_A),
+          "POST /api/v1/lists/list-alpha/lock": () =>
+            jsonResponse(
+              {
+                error: {
+                  code: "RATE_LIMIT_EXCEEDED",
+                  message: "Too many requests",
+                  requestId: "req-lock-429",
+                },
+              },
+              { status: 429 },
+            ),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, {
+            route: AppRoute.ListDetail({ params: { id: "list-alpha" } }),
+          });
+          yield* TestHost.settle;
+
+          yield* play.click(HtmlLocator.role("button", { name: "Lock List" }));
+          yield* TestHost.settle;
+
+          yield* play
+            .expect(
+              Locator.text("Too many requests right now. Please wait a moment and try again.").pipe(
+                Locator.inside(HtmlLocator.role("alert")),
+              ),
+            )
+            .toExist();
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            makeAppTestLayer({
+              url: "/lists/list-alpha",
+              httpClient: fakeHttp,
+            }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "Story: ignores stale SaveEditList completion if list was locked while save was in flight",
+    () =>
+      Effect.gen(function* () {
+        const story = yield* Story.make(ListDetailRoutePageNoDeps, {
+          id: "list-alpha",
+          created: false,
+        });
+
+        story
+          .resolve(
+            ReadClipboardOrigin,
+            ListDetailMessage.LoadedOrigin({ origin: "https://santa.example.com" }),
+          )
+          .resolve(
+            FetchListDetail,
+            ListDetailMessage.CompletedLoadList({
+              guard: { seq: 1, listId: "list-alpha" },
+              list: LIST_A,
+            }),
+          );
+
+        expect(story.model.status).toBe("unlocked");
+        expect(story.model.list?.name).toBe("Alpha Family Secret Santa");
+
+        // Start an edit save (tagged with seq: 1) and keep it pending
+        story
+          .send(ListDetailMessage.SetEditDialogOpen({ open: true }))
+          .send(ListDetailMessage.ChangedEditName({ value: "Updated While Locking" }))
+          .send(ListDetailMessage.SubmittedEditList())
+          .keepPending(SaveEditList);
+
+        // Lock the list before the edit save finishes (bumps requestSeq to 2, then 3 on complete)
+        story
+          .send(ListDetailMessage.ClickedLockList())
+          .resolve(
+            LockCurrentList,
+            ListDetailMessage.CompletedLockList({ guard: { seq: 2, listId: "list-alpha" } }),
+          );
+
+        expect(story.model.status).toBe("locked");
+        expect(story.model.list).toBeNull();
+
+        // Now the stale SaveEditList (seq: 1) resolves — must be ignored cleanly
+        story.resolve(
+          SaveEditList,
+          ListDetailMessage.SucceededEditList({
+            guard: { seq: 1, listId: "list-alpha" },
+            list: { ...LIST_A, name: "Updated While Locking" },
+          }),
+        );
+
+        expect(story.model.status).toBe("locked");
+        expect(story.model.list).toBeNull();
+        expect(Option.isNone(story.model.actionError)).toBe(true);
+      }).pipe(Effect.scoped),
   );
 });

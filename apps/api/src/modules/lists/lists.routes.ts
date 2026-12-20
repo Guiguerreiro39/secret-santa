@@ -88,7 +88,7 @@ export const lockListRoute = createRoute({
         },
       },
     },
-    ...createErrorResponses(429),
+    ...createErrorResponses(422, 429),
   },
 });
 
@@ -111,7 +111,7 @@ export const getListRoute = createRoute({
         },
       },
     },
-    ...createErrorResponses(401, 404, 429),
+    ...createErrorResponses(401, 404, 422, 429),
   },
 });
 
@@ -160,6 +160,6 @@ export const deleteListRoute = createRoute({
     204: {
       description: "Secret Santa List permanently deleted",
     },
-    ...createErrorResponses(401, 404, 429),
+    ...createErrorResponses(401, 404, 422, 429),
   },
 });

@@ -61,14 +61,17 @@ export function FairyLightsGarlandIllustration<Msg>(
         h.g
           .key(`bulb-${index}`)
           .children(
-            h.circle
-              .class("animate-twinkle")
-              .style({ animationDelay: bulb.delay })
-              .attr("cx", bulb.cx)
-              .attr("cy", bulb.cy)
-              .attr("r", "8")
-              .attr("fill", bulb.fill)
-              .attr("opacity", "0.22"),
+            h.g
+              .attr("opacity", "0.24")
+              .children(
+                h.circle
+                  .class("animate-twinkle")
+                  .style({ animationDelay: bulb.delay })
+                  .attr("cx", bulb.cx)
+                  .attr("cy", bulb.cy)
+                  .attr("r", "8")
+                  .attr("fill", bulb.fill),
+              ),
             h.circle
               .class("animate-twinkle")
               .style({ animationDelay: bulb.delay })

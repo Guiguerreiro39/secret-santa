@@ -9,6 +9,11 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Sparkles } from "lucide";
+import {
+  extractApiFormFailure,
+  LIST_DETAILS_VALIDATION_FIELDS,
+  trimToNull,
+} from "#features/lists/model/list-form";
 import { ApiClient, type SecretSantaList } from "#shared/api/client";
 import { ApiErrorDetailIssueSchema } from "#shared/api/errors";
 import { FairyLightsGarlandIllustration } from "#shared/illustrations/fairy-lights-garland";
@@ -36,29 +41,7 @@ import { Separator } from "#shared/ui/separator";
 
 const CreateListValidation = Validation.make(
   {
-    name: {
-      required: "List name is required",
-      rules: [
-        [(value) => value.trim().length > 0, "List name is required"],
-        [(value) => value.trim().length <= 120, "List name must be 120 characters or fewer"],
-      ],
-    },
-    exchangeDate: {
-      rules: [
-        [(value) => value.trim().length <= 64, "Exchange date must be 64 characters or fewer"],
-      ],
-    },
-    budget: {
-      rules: [[(value) => value.trim().length <= 64, "Budget must be 64 characters or fewer"]],
-    },
-    description: {
-      rules: [
-        [
-          (value) => value.trim().length <= 1000,
-          "Holiday message must be 1,000 characters or fewer",
-        ],
-      ],
-    },
+    ...LIST_DETAILS_VALIDATION_FIELDS,
     passphrase: {
       value: Schema.Redacted(Schema.String),
       required: "List Passphrase is required",
@@ -122,18 +105,14 @@ class SubmitCreateList extends Command.Service<SubmitCreateList>()(
       const recentLists = yield* RecentListsStorage;
       const router = yield* Router.Router;
 
-      return (args) => {
-        const exchangeDate = args.exchangeDate.trim();
-        const budget = args.budget.trim();
-        const description = args.description.trim();
-
-        return api
+      return (args) =>
+        api
           .createList({
             payload: {
               name: args.name.trim(),
-              exchangeDate: exchangeDate.length > 0 ? exchangeDate : null,
-              budget: budget.length > 0 ? budget : null,
-              description: description.length > 0 ? description : null,
+              exchangeDate: trimToNull(args.exchangeDate),
+              budget: trimToNull(args.budget),
+              description: trimToNull(args.description),
               passphrase: Redacted.value(args.passphrase),
             },
           })
@@ -151,27 +130,17 @@ class SubmitCreateList extends Command.Service<SubmitCreateList>()(
                 Effect.as<CreateListMessage>(CreateListMessage.SucceededCreate()),
               ),
             ),
-            Effect.catch((err): Effect.Effect<CreateListMessage> => {
-              const message =
-                err._tag === "RateLimitedError"
-                  ? "Too many attempts right now. Please wait a moment and try again."
-                  : "message" in err && typeof err.message === "string"
-                    ? err.message
-                    : "Unable to create your Secret Santa List. Please try again.";
-              const status =
-                "status" in err && typeof err.status === "number" ? err.status : undefined;
-              const issues = err._tag === "ValidationError" ? err.issues : undefined;
-
-              return Effect.succeed(
-                CreateListMessage.FailedCreate({
-                  ...(status !== undefined ? { status } : {}),
-                  message,
-                  ...(issues !== undefined ? { issues } : {}),
-                }),
-              );
-            }),
+            Effect.catch(
+              (err): Effect.Effect<CreateListMessage> =>
+                Effect.succeed(
+                  CreateListMessage.FailedCreate(
+                    extractApiFormFailure(err, {
+                      fallbackMessage: "Unable to create your Secret Santa List. Please try again.",
+                    }),
+                  ),
+                ),
+            ),
           );
-      };
     }),
   );
 }
@@ -347,6 +316,8 @@ const CreateListCardNoDeps = Html.component({
                 field: validated.fields.passphrase,
                 disabled: model.submitting,
                 revealed: model.passphraseRevealed,
+                showLabel: "Show passphrase",
+                hideLabel: "Hide passphrase",
                 onToggleReveal: CreateListMessage.ToggledPassphraseReveal(),
                 onUpdate: (value) => CreateListMessage.ChangedPassphrase({ value }),
                 onBlur: CreateListMessage.BlurredPassphrase(),

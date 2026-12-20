@@ -29,16 +29,6 @@ import {
   cardHeaderClass,
   cardTitleClass,
 } from "#shared/ui/card";
-import {
-  Dialog,
-  dialogBackdropClass,
-  dialogDescriptionClass,
-  dialogFooterClass,
-  dialogPopupClass,
-  dialogPortalClass,
-  dialogTitleClass,
-  dialogViewportClass,
-} from "#shared/ui/dialog";
 import { Form } from "#shared/ui/form";
 import { Icon } from "#shared/ui/icon";
 import { Input } from "#shared/ui/input";
@@ -48,9 +38,6 @@ const HomeMessage = UiSchema.TaggedEnum({
   LoadedRecentLists: { entries: Schema.Array(RecentListEntrySchema) },
   ChangedOpenInput: { value: Schema.String },
   SubmittedOpenList: {},
-  SetOpenListDialog: { open: Schema.Boolean },
-  ChangedDialogOpenInput: { value: Schema.String },
-  SubmittedDialogOpenList: {},
   ClickedRemoveRecent: { id: Schema.String },
 });
 
@@ -115,7 +102,7 @@ const HOW_IT_WORKS_STEPS = [
     icon: Gift,
     title: "3. Unwrap the Magic",
     description:
-      "Everyone receives a private Reveal Link with an animated gift box while Spoiler Shield guards your match.",
+      "Everyone receives a private Reveal Link with an animated gift box while Spoiler Shield hides your Assignment.",
   },
 ] as const;
 
@@ -125,9 +112,6 @@ const HomeRoutePageNoDeps = Html.component({
     recentLists: Schema.Array(RecentListEntrySchema),
     openInput: Schema.String,
     openError: Schema.Option(Schema.String),
-    openListDialog: Schema.Boolean,
-    dialogOpenInput: Schema.String,
-    dialogOpenError: Schema.Option(Schema.String),
   }),
   message: HomeMessage,
 }).make({
@@ -136,9 +120,6 @@ const HomeRoutePageNoDeps = Html.component({
       recentLists: [],
       openInput: "",
       openError: Option.none(),
-      openListDialog: false,
-      dialogOpenInput: "",
-      dialogOpenError: Option.none(),
     }).run(LoadRecentLists.make()),
   update: {
     LoadedRecentLists: ($, { entries }) => $.evolve({ recentLists: entries }),
@@ -154,26 +135,6 @@ const HomeRoutePageNoDeps = Html.component({
         NavigateToList.make({ id: parsedId }),
       );
     },
-    SetOpenListDialog: ($, { open }) =>
-      $.evolve({
-        openListDialog: open,
-        ...(open ? {} : { dialogOpenInput: "", dialogOpenError: Option.none() }),
-      }),
-    ChangedDialogOpenInput: ($, { value }) =>
-      $.evolve({ dialogOpenInput: value, dialogOpenError: Option.none() }),
-    SubmittedDialogOpenList: ($) => {
-      const parsedId = parseListIdInput($.model.dialogOpenInput);
-      if (parsedId === null) {
-        return $.evolve({
-          dialogOpenError: Option.some("Paste a valid Secret Santa List ID or /lists/… link."),
-        });
-      }
-      return $.evolve({
-        openListDialog: false,
-        dialogOpenInput: "",
-        dialogOpenError: Option.none(),
-      }).run(NavigateToList.make({ id: parsedId }));
-    },
     ClickedRemoveRecent: ($, { id }) => $.run(RemoveRecentList.make({ id })),
   },
   head: () => [Head.title("Family Secret Santa Workshop")],
@@ -185,90 +146,7 @@ const HomeRoutePageNoDeps = Html.component({
         navLinks: PRIMARY_NAV_LINKS,
       },
       slots: {
-        actions: View.toNode(
-          Dialog(h, {
-            key: "open-existing-list-dialog",
-            props: { open: model.openListDialog },
-            onEmit: {
-              RequestedOpen: () => HomeMessage.SetOpenListDialog({ open: true }),
-              RequestedClose: () => HomeMessage.SetOpenListDialog({ open: false }),
-              Settled: () => undefined,
-            },
-            view: (dialog) =>
-              h.div.children(
-                Button(h, {
-                  element: dialog.trigger(h.button),
-                  variant: "outline",
-                  size: "sm",
-                }).children(Icon(h, KeyRound, { className: "size-4" }), "Open List"),
-                dialog.portal(h.div.class(dialogPortalClass()))?.children(
-                  dialog.backdrop(h.div.class(dialogBackdropClass())),
-                  dialog.viewport(h.div.class(dialogViewportClass())).children(
-                    dialog.popup(h.div.class(dialogPopupClass())).children(
-                      dialog
-                        .title(h.h2.class(dialogTitleClass()))
-                        .children("Open an Existing Secret Santa List"),
-                      dialog
-                        .description(h.p.class(dialogDescriptionClass()))
-                        .children(
-                          "Paste your unique List ID or manage link to unlock your exchange with its List Passphrase.",
-                        ),
-                      Form(h, {
-                        onEmit: () => HomeMessage.SubmittedDialogOpenList(),
-                        view: (form) =>
-                          form.root(h.form.class("space-y-4")).children(
-                            h.div.class("grid gap-1.5").children(
-                              h.label
-                                .attr("for", "dialog-open-list-id")
-                                .class(labelClass())
-                                .children("List ID or Manage Link"),
-                              Input(h, {
-                                element: h.input
-                                  .attr("id", "dialog-open-list-id")
-                                  .attr("type", "text")
-                                  .attr("name", "dialogListId")
-                                  .attr("autocomplete", "off")
-                                  .attr("spellcheck", "false")
-                                  .attr(
-                                    "aria-invalid",
-                                    Option.isSome(model.dialogOpenError) ? "true" : undefined,
-                                  )
-                                  .attr(
-                                    "placeholder",
-                                    "550e8400-e29b-41d4-a716-446655440000 or /lists/…",
-                                  ),
-                                props: { value: model.dialogOpenInput },
-                                onUpdate: ({ value }) =>
-                                  HomeMessage.ChangedDialogOpenInput({ value }),
-                              }),
-                              Option.isSome(model.dialogOpenError)
-                                ? h.p
-                                    .attr("role", "alert")
-                                    .class("text-body-sm text-destructive font-medium")
-                                    .children(model.dialogOpenError.value)
-                                : undefined,
-                            ),
-                            h.div.class(dialogFooterClass()).children(
-                              Button(h, {
-                                element: dialog.close(h.button),
-                                variant: "outline",
-                              }).children("Cancel"),
-                              Button(h, {
-                                props: { type: "submit" },
-                                variant: "default",
-                              }).children(
-                                "Go to List",
-                                Icon(h, ArrowRight, { className: "size-4" }),
-                              ),
-                            ),
-                          ),
-                      }),
-                    ),
-                  ),
-                ),
-              ),
-          }),
-        ),
+        actions: View.toNode(h.span.class("hidden")),
         children: View.toNode(
           h.div.class("relative").children(
             AmbientSnowLayer(h),
@@ -286,7 +164,7 @@ const HomeRoutePageNoDeps = Html.component({
                     h.p
                       .class("max-w-prose text-body-lg text-on-surface-variant text-pretty")
                       .children(
-                        "Spin up a passphrase-protected Secret Santa List in seconds, run a single-cycle draw, email every relative an animated gift reveal link, and handle latecomers effortlessly.",
+                        "Spin up a passphrase-protected Secret Santa List in seconds, run a single-cycle draw, email every relative an animated Reveal Link, and handle latecomers effortlessly.",
                       ),
                     h.div
                       .class("flex flex-wrap items-center gap-2")

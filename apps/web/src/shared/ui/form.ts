@@ -297,6 +297,8 @@ export interface PasswordFieldOptions<Msg> {
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
   readonly revealed?: boolean | undefined;
+  readonly showLabel?: string | undefined;
+  readonly hideLabel?: string | undefined;
   readonly onToggleReveal?: Msg | undefined;
   readonly onUpdate: (value: Redacted.Redacted<string>) => Msg;
   readonly onBlur?: Msg | undefined;
@@ -343,7 +345,12 @@ export function PasswordField<Msg>(h: Html.H<Msg>, options: PasswordFieldOptions
             inputBuilder,
             h.button
               .attr("type", "button")
-              .attr("aria-label", isRevealed ? "Hide passphrase" : "Show passphrase")
+              .attr(
+                "aria-label",
+                isRevealed
+                  ? (options.hideLabel ?? "Hide password")
+                  : (options.showLabel ?? "Show password"),
+              )
               .attr("aria-pressed", isRevealed ? "true" : "false")
               .attr("disabled", field.disabled ? "" : undefined)
               .on("click", options.onToggleReveal)

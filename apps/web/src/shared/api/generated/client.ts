@@ -79,6 +79,10 @@ export type LockList200 = { readonly "locked": true } & { readonly [x: string]: 
 
 export const LockList200 = Schema.StructWithRest(Schema.Struct({ "locked": Schema.Literal(true) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
 
+export type LockList422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const LockList422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
 export type LockList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
 
 export const LockList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
@@ -99,6 +103,10 @@ export type GetList404 = { readonly "error": { readonly "code": string, readonly
 
 export const GetList404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
 
+export type GetList422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const GetList422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
 export type GetList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
 
 export const GetList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
@@ -114,6 +122,10 @@ export const DeleteList401 = Schema.StructWithRest(Schema.Struct({ "error": Sche
 export type DeleteList404 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
 
 export const DeleteList404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type DeleteList422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const DeleteList422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
 
 export type DeleteList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
 
@@ -327,6 +339,7 @@ export const make = <E, R>(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(LockList200),
+      "422": decodeError("LockList422", LockList422),
       "429": decodeError("LockList429", LockList429),
       orElse: unexpectedStatus
     }))
@@ -338,6 +351,7 @@ export const make = <E, R>(
       "2xx": decodeSuccess(GetList200),
       "401": decodeError("GetList401", GetList401),
       "404": decodeError("GetList404", GetList404),
+      "422": decodeError("GetList422", GetList422),
       "429": decodeError("GetList429", GetList429),
       orElse: unexpectedStatus
     }))
@@ -348,6 +362,7 @@ export const make = <E, R>(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "401": decodeError("DeleteList401", DeleteList401),
       "404": decodeError("DeleteList404", DeleteList404),
+      "422": decodeError("DeleteList422", DeleteList422),
       "429": decodeError("DeleteList429", DeleteList429),
       "204": () => Effect.void,
       orElse: unexpectedStatus
@@ -403,22 +418,22 @@ readonly "unlockList": {
 * Lock a Secret Santa List on this browser session
 */
 readonly "lockList": {
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof LockListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<LockList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"LockList429", LockList429>, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof LockListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<LockList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"LockList429", LockList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof LockListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<LockList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"LockList422", LockList422> | SecretSantaApiClientError<"LockList429", LockList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof LockListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<LockList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"LockList422", LockList422> | SecretSantaApiClientError<"LockList429", LockList429>, R>;
   }
   /**
 * Get an unlocked Secret Santa List
 */
 readonly "getList": {
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetList401", GetList401> | SecretSantaApiClientError<"GetList404", GetList404> | SecretSantaApiClientError<"GetList429", GetList429>, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetList401", GetList401> | SecretSantaApiClientError<"GetList404", GetList404> | SecretSantaApiClientError<"GetList429", GetList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetList401", GetList401> | SecretSantaApiClientError<"GetList404", GetList404> | SecretSantaApiClientError<"GetList422", GetList422> | SecretSantaApiClientError<"GetList429", GetList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetList401", GetList401> | SecretSantaApiClientError<"GetList404", GetList404> | SecretSantaApiClientError<"GetList422", GetList422> | SecretSantaApiClientError<"GetList429", GetList429>, R>;
   }
   /**
 * Permanently delete a Secret Santa List
 */
 readonly "deleteList": {
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteList401", DeleteList401> | SecretSantaApiClientError<"DeleteList404", DeleteList404> | SecretSantaApiClientError<"DeleteList429", DeleteList429>, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteList401", DeleteList401> | SecretSantaApiClientError<"DeleteList404", DeleteList404> | SecretSantaApiClientError<"DeleteList429", DeleteList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteList401", DeleteList401> | SecretSantaApiClientError<"DeleteList404", DeleteList404> | SecretSantaApiClientError<"DeleteList422", DeleteList422> | SecretSantaApiClientError<"DeleteList429", DeleteList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteList401", DeleteList401> | SecretSantaApiClientError<"DeleteList404", DeleteList404> | SecretSantaApiClientError<"DeleteList422", DeleteList422> | SecretSantaApiClientError<"DeleteList429", DeleteList429>, R>;
   }
   /**
 * Update Secret Santa List details
