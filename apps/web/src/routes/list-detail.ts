@@ -11,29 +11,26 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import {
-  Calendar,
-  Check,
-  Copy,
-  Home,
-  Lock,
-  Pencil,
-  RefreshCw,
-  Tag,
-  Trash2,
-  Users,
-  X,
-} from "lucide";
+import { Calendar, Check, Copy, Home, Lock, Pencil, RefreshCw, Tag, Trash2, X } from "lucide";
 import {
   extractApiFormFailure,
   LIST_DETAILS_VALIDATION_FIELDS,
   trimToNull,
 } from "#features/lists/model/list-form";
 import {
+  ParticipantRosterEvents,
+  ParticipantRosterSection,
+} from "#features/lists/ui/participant-roster-section";
+import {
   PassphraseUnlockGate,
   PassphraseUnlockGateEvents,
 } from "#features/lists/ui/passphrase-unlock-gate";
-import { ApiClient, type SecretSantaList, SecretSantaListSchema } from "#shared/api/client";
+import {
+  ApiClient,
+  ParticipantSchema,
+  type SecretSantaList,
+  SecretSantaListSchema,
+} from "#shared/api/client";
 import { ApiErrorDetailIssueSchema } from "#shared/api/errors";
 import { SnowmanHelperIllustration } from "#shared/illustrations/snowman-helper";
 import { ClipboardService } from "#shared/lib/clipboard";
@@ -53,13 +50,7 @@ import {
 import { AppShell } from "#shared/ui/app-shell";
 import { Badge } from "#shared/ui/badge";
 import { Button, buttonVariants } from "#shared/ui/button";
-import {
-  cardClass,
-  cardContentClass,
-  cardDescriptionClass,
-  cardHeaderClass,
-  cardTitleClass,
-} from "#shared/ui/card";
+import { cardClass } from "#shared/ui/card";
 import {
   Dialog,
   dialogBackdropClass,
@@ -81,7 +72,6 @@ import {
 } from "#shared/ui/form";
 import { Icon } from "#shared/ui/icon";
 import { RoutePendingView } from "#shared/ui/router-feedback";
-import { Separator } from "#shared/ui/separator";
 import { Spinner } from "#shared/ui/spinner";
 
 const EditListValidation = Validation.make(LIST_DETAILS_VALIDATION_FIELDS, { mode: "onBlur" });
@@ -144,6 +134,11 @@ export const ListDetailMessage = UiSchema.TaggedEnum({
   ConfirmedDeleteList: {},
   SucceededDeleteList: { guard: RequestGuardSchema },
   FailedDeleteList: { guard: RequestGuardSchema, message: Schema.String },
+  RosterParticipantCreated: { participant: ParticipantSchema },
+  RosterParticipantUpdated: { participant: ParticipantSchema },
+  RosterParticipantDeleted: { participantId: Schema.String },
+  RosterReportedLocked: {},
+  RosterReportedMissing: {},
 });
 type ListDetailMessage = typeof ListDetailMessage.Type;
 
@@ -744,6 +739,53 @@ export const ListDetailRoutePageNoDeps = Html.component({
         deleteError: Option.some(message),
       });
     },
+    RosterParticipantCreated: ($, { participant }) => {
+      if ($.model.list === null || participant.listId !== $.model.list.id) {
+        return $.model;
+      }
+      return $.evolve({
+        list: {
+          ...$.model.list,
+          participants: [...$.model.list.participants, participant],
+        },
+      });
+    },
+    RosterParticipantUpdated: ($, { participant }) => {
+      if ($.model.list === null || participant.listId !== $.model.list.id) {
+        return $.model;
+      }
+      return $.evolve({
+        list: {
+          ...$.model.list,
+          participants: $.model.list.participants.map((existing) =>
+            existing.id === participant.id ? participant : existing,
+          ),
+        },
+      });
+    },
+    RosterParticipantDeleted: ($, { participantId }) => {
+      if ($.model.list === null) {
+        return $.model;
+      }
+      return $.evolve({
+        list: {
+          ...$.model.list,
+          participants: $.model.list.participants.filter(
+            (existing) => existing.id !== participantId,
+          ),
+        },
+      });
+    },
+    RosterReportedLocked: ($) =>
+      $.evolve({
+        status: "locked",
+        ...resetUnlockedState($.model.requestSeq + 1),
+      }),
+    RosterReportedMissing: ($) =>
+      $.evolve({
+        status: "not_found",
+        ...resetUnlockedState($.model.requestSeq + 1),
+      }),
   },
   head: ({ model }) => [
     Head.title(
@@ -762,434 +804,416 @@ export const ListDetailRoutePageNoDeps = Html.component({
     const renderBody = () => {
       switch (model.status) {
         case "loading":
-          return RoutePendingView(h);
+          return View.toNode(RoutePendingView(h));
 
         case "locked":
-          return PassphraseUnlockGate(h, {
-            key: `unlock-gate-${model.listId}`,
-            props: { listId: model.listId },
-            onEmit: (event) =>
-              PassphraseUnlockGateEvents.match(event, {
-                Unlocked: ({ list }) => ListDetailMessage.GateUnlocked({ list }),
-                ListMissing: () => ListDetailMessage.GateReportedMissing(),
-              }),
-          });
+          return View.toNode(
+            PassphraseUnlockGate(h, {
+              key: `unlock-gate-${model.listId}`,
+              props: { listId: model.listId },
+              onEmit: (event) =>
+                PassphraseUnlockGateEvents.match(event, {
+                  Unlocked: ({ list }) => ListDetailMessage.GateUnlocked({ list }),
+                  ListMissing: () => ListDetailMessage.GateReportedMissing(),
+                }),
+            }),
+          );
 
         case "not_found":
-          return h.section
-            .class("mx-auto flex max-w-xl flex-col items-center justify-center py-10 text-center")
-            .children(
-              h.div
-                .class(
-                  "w-full rounded-2xl border border-outline-variant/50 bg-card p-8 text-card-foreground shadow-tactile space-y-6",
-                )
-                .children(
-                  h.div.class("mx-auto flex justify-center").children(
-                    SnowmanHelperIllustration(h, {
-                      className: "w-36",
-                      label: "Friendly snowman holding a glowing lantern",
-                    }),
-                  ),
-                  h.div
-                    .class("space-y-2")
-                    .children(
-                      h.h1
-                        .class("font-display text-headline-lg text-foreground text-balance")
-                        .children("List Not Found"),
-                      h.p
-                        .class("text-body-md text-on-surface-variant text-pretty")
-                        .children(
-                          "We couldn't find a Secret Santa List with this link. It may have been deleted by the Organizer or contain a typo.",
-                        ),
+          return View.toNode(
+            h.section
+              .class("mx-auto flex max-w-xl flex-col items-center justify-center py-10 text-center")
+              .children(
+                h.div
+                  .class(
+                    "w-full rounded-2xl border border-outline-variant/50 bg-card p-8 text-card-foreground shadow-tactile space-y-6",
+                  )
+                  .children(
+                    h.div.class("mx-auto flex justify-center").children(
+                      SnowmanHelperIllustration(h, {
+                        className: "w-36",
+                        label: "Friendly snowman holding a glowing lantern",
+                      }),
                     ),
-                  h.p
-                    .attr("translate", "no")
-                    .class(
-                      "mx-auto inline-flex max-w-full items-center rounded-xl bg-surface-container px-3 py-1.5 font-mono text-xs text-on-surface-variant truncate",
-                    )
-                    .children(model.listId),
-                  h.div.class("flex flex-wrap items-center justify-center gap-3 pt-1").children(
-                    h.a
-                      .attr("href", AppRoute.Home.href())
-                      .class(cn(buttonVariants({ variant: "default" })))
-                      .children(Icon(h, Home, { className: "size-4" }), "Create or Open a List"),
+                    h.div
+                      .class("space-y-2")
+                      .children(
+                        h.h1
+                          .class("font-display text-headline-lg text-foreground text-balance")
+                          .children("List Not Found"),
+                        h.p
+                          .class("text-body-md text-on-surface-variant text-pretty")
+                          .children(
+                            "We couldn't find a Secret Santa List with this link. It may have been deleted by the Organizer or contain a typo.",
+                          ),
+                      ),
+                    h.p
+                      .attr("translate", "no")
+                      .class(
+                        "mx-auto inline-flex max-w-full items-center rounded-xl bg-surface-container px-3 py-1.5 font-mono text-xs text-on-surface-variant truncate",
+                      )
+                      .children(model.listId),
+                    h.div.class("flex flex-wrap items-center justify-center gap-3 pt-1").children(
+                      h.a
+                        .attr("href", AppRoute.Home.href())
+                        .class(cn(buttonVariants({ variant: "default" })))
+                        .children(Icon(h, Home, { className: "size-4" }), "Create or Open a List"),
+                    ),
                   ),
-                ),
-            );
+              ),
+          );
 
         case "error":
-          return h.section
-            .attr("role", "alert")
-            .class("mx-auto flex max-w-xl flex-col items-center justify-center py-12 text-center")
-            .children(
-              h.div.class(cardClass("w-full p-8 space-y-5")).children(
-                h.h1
-                  .class("font-display text-headline-md text-foreground")
-                  .children("Could Not Load Secret Santa List"),
-                h.p
-                  .class("text-body-md text-on-surface-variant")
-                  .children(
-                    Option.getOrElse(
-                      model.loadError,
-                      () => "Something interrupted loading your list. Try again in a moment.",
+          return View.toNode(
+            h.section
+              .attr("role", "alert")
+              .class("mx-auto flex max-w-xl flex-col items-center justify-center py-12 text-center")
+              .children(
+                h.div.class(cardClass("w-full p-8 space-y-5")).children(
+                  h.h1
+                    .class("font-display text-headline-md text-foreground")
+                    .children("Could Not Load Secret Santa List"),
+                  h.p
+                    .class("text-body-md text-on-surface-variant")
+                    .children(
+                      Option.getOrElse(
+                        model.loadError,
+                        () => "Something interrupted loading your list. Try again in a moment.",
+                      ),
                     ),
+                  h.div.class("flex flex-wrap items-center justify-center gap-3").children(
+                    Button(h, { variant: "default" })
+                      .on("click", ListDetailMessage.ClickedRetryLoad())
+                      .children(Icon(h, RefreshCw, { className: "size-4" }), "Try Again"),
+                    h.a
+                      .attr("href", AppRoute.Home.href())
+                      .class(cn(buttonVariants({ variant: "outline" })))
+                      .children("Back to North Pole"),
                   ),
-                h.div.class("flex flex-wrap items-center justify-center gap-3").children(
-                  Button(h, { variant: "default" })
-                    .on("click", ListDetailMessage.ClickedRetryLoad())
-                    .children(Icon(h, RefreshCw, { className: "size-4" }), "Try Again"),
-                  h.a
-                    .attr("href", AppRoute.Home.href())
-                    .class(cn(buttonVariants({ variant: "outline" })))
-                    .children("Back to North Pole"),
                 ),
               ),
-            );
+          );
 
         case "unlocked": {
           const list = model.list;
           if (list === null) {
-            return RoutePendingView(h);
+            return View.toNode(RoutePendingView(h));
           }
 
-          return h.div.class("space-y-8").children(
-            FormErrorBanner(h, { error: model.actionError }),
+          return View.toNode(
+            h.div.class("space-y-8").children(
+              FormErrorBanner(h, { error: model.actionError }),
 
-            // One-time "Copy Manage Link" Callout Banner
-            model.showCreatedBanner
-              ? h.section
-                  .attr("data-testid", "manage-link-banner")
-                  .attr("aria-label", "Save your private manage link")
-                  .class(
-                    "rounded-2xl border border-tertiary/40 bg-tertiary-container p-5 text-on-tertiary-container shadow-xs space-y-3",
-                  )
+              // One-time "Copy Manage Link" Callout Banner
+              model.showCreatedBanner
+                ? h.section
+                    .attr("data-testid", "manage-link-banner")
+                    .attr("aria-label", "Save your private manage link")
+                    .class(
+                      "rounded-2xl border border-tertiary/40 bg-tertiary-container p-5 text-on-tertiary-container shadow-xs space-y-3",
+                    )
+                    .children(
+                      h.div.class("flex items-start justify-between gap-4").children(
+                        h.div
+                          .class("space-y-1 min-w-0")
+                          .children(
+                            h.h2
+                              .class("font-display text-title-md text-on-tertiary-container")
+                              .children("Bookmark Your Private Manage Link"),
+                            h.p
+                              .class("text-body-sm text-on-tertiary-container/90 text-pretty")
+                              .children(
+                                "Your Secret Santa List is unlocked! Copy or bookmark this URL so you can return later with your List Passphrase.",
+                              ),
+                          ),
+                        h.button
+                          .attr("type", "button")
+                          .attr("aria-label", "Dismiss manage link reminder")
+                          .on("click", ListDetailMessage.DismissedCreatedBanner())
+                          .class(
+                            "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-on-tertiary-container/80 transition-colors hover:bg-surface-container-lowest/20 hover:text-on-tertiary-container focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/35 cursor-pointer",
+                          )
+                          .children(Icon(h, X, { className: "size-4" })),
+                      ),
+                      h.div.class("flex flex-col gap-2.5 sm:flex-row sm:items-center").children(
+                        h.code
+                          .attr("translate", "no")
+                          .class(
+                            "flex-1 truncate rounded-xl border border-outline-variant/60 bg-surface-container-lowest px-3.5 py-2 font-mono text-xs text-foreground",
+                          )
+                          .children(manageUrl),
+                        Button(h, { variant: "default", size: "sm", className: "shrink-0" })
+                          .on("click", ListDetailMessage.ClickedCopyManageLink())
+                          .children(
+                            Icon(h, model.copiedManageLink ? Check : Copy, { className: "size-4" }),
+                            model.copiedManageLink ? "Manage Link Copied" : "Copy Manage Link",
+                          ),
+                      ),
+                    )
+                : undefined,
+
+              // List Workspace Header Card
+              h.section.class(cardClass("p-6 sm:p-8 space-y-6")).children(
+                h.div
+                  .class("flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between")
                   .children(
-                    h.div.class("flex items-start justify-between gap-4").children(
+                    h.div.class("space-y-3 min-w-0").children(
+                      h.div.class("flex flex-wrap items-center gap-3").children(
+                        h.h1
+                          .class(
+                            "font-display text-headline-lg text-foreground text-balance break-words",
+                          )
+                          .children(list.name),
+                        Badge(h, {
+                          variant: list.status === "drawn" ? "secondary" : "tertiary",
+                        }).children(list.status === "drawn" ? "Drawn" : "Draft"),
+                      ),
                       h.div
-                        .class("space-y-1 min-w-0")
+                        .class(
+                          "flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm text-on-surface-variant",
+                        )
                         .children(
-                          h.h2
-                            .class("font-display text-title-md text-on-tertiary-container")
-                            .children("Bookmark Your Private Manage Link"),
-                          h.p
-                            .class("text-body-sm text-on-tertiary-container/90 text-pretty")
-                            .children(
-                              "Your Secret Santa List is unlocked! Copy or bookmark this URL so you can return later with your List Passphrase.",
-                            ),
+                          list.exchangeDate !== null
+                            ? h.span
+                                .class("inline-flex items-center gap-1.5")
+                                .children(
+                                  Icon(h, Calendar, { className: "size-4 text-primary" }),
+                                  `Exchange Date: ${list.exchangeDate}`,
+                                )
+                            : undefined,
+                          list.budget !== null
+                            ? h.span
+                                .class("inline-flex items-center gap-1.5")
+                                .children(
+                                  Icon(h, Tag, { className: "size-4 text-secondary" }),
+                                  `Budget: ${list.budget}`,
+                                )
+                            : undefined,
+                          h.span
+                            .attr("translate", "no")
+                            .class("inline-flex items-center gap-1.5 font-mono text-xs")
+                            .children(`ID: ${list.id}`),
                         ),
-                      h.button
-                        .attr("type", "button")
-                        .attr("aria-label", "Dismiss manage link reminder")
-                        .on("click", ListDetailMessage.DismissedCreatedBanner())
-                        .class(
-                          "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-on-tertiary-container/80 transition-colors hover:bg-surface-container-lowest/20 hover:text-on-tertiary-container focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/35 cursor-pointer",
-                        )
-                        .children(Icon(h, X, { className: "size-4" })),
                     ),
-                    h.div.class("flex flex-col gap-2.5 sm:flex-row sm:items-center").children(
-                      h.code
-                        .attr("translate", "no")
-                        .class(
-                          "flex-1 truncate rounded-xl border border-outline-variant/60 bg-surface-container-lowest px-3.5 py-2 font-mono text-xs text-foreground",
-                        )
-                        .children(manageUrl),
-                      Button(h, { variant: "default", size: "sm", className: "shrink-0" })
+
+                    // Action Bar: Copy Link, Edit Details, Lock List, Delete List
+                    h.div.class("flex flex-wrap items-center gap-2.5 shrink-0").children(
+                      Button(h, { variant: "outline", size: "sm" })
                         .on("click", ListDetailMessage.ClickedCopyManageLink())
                         .children(
                           Icon(h, model.copiedManageLink ? Check : Copy, { className: "size-4" }),
-                          model.copiedManageLink ? "Manage Link Copied" : "Copy Manage Link",
+                          model.copiedManageLink ? "Copied" : "Copy Manage Link",
                         ),
-                    ),
-                  )
-              : undefined,
 
-            // List Workspace Header Card
-            h.section.class(cardClass("p-6 sm:p-8 space-y-6")).children(
-              h.div
-                .class("flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between")
-                .children(
-                  h.div.class("space-y-3 min-w-0").children(
-                    h.div.class("flex flex-wrap items-center gap-3").children(
-                      h.h1
-                        .class(
-                          "font-display text-headline-lg text-foreground text-balance break-words",
-                        )
-                        .children(list.name),
-                      Badge(h, {
-                        variant: list.status === "drawn" ? "secondary" : "tertiary",
-                      }).children(list.status === "drawn" ? "Drawn" : "Draft"),
-                    ),
-                    h.div
-                      .class(
-                        "flex flex-wrap items-center gap-x-5 gap-y-2 text-body-sm text-on-surface-variant",
-                      )
-                      .children(
-                        list.exchangeDate !== null
-                          ? h.span
-                              .class("inline-flex items-center gap-1.5")
-                              .children(
-                                Icon(h, Calendar, { className: "size-4 text-primary" }),
-                                `Exchange Date: ${list.exchangeDate}`,
-                              )
-                          : undefined,
-                        list.budget !== null
-                          ? h.span
-                              .class("inline-flex items-center gap-1.5")
-                              .children(
-                                Icon(h, Tag, { className: "size-4 text-secondary" }),
-                                `Budget: ${list.budget}`,
-                              )
-                          : undefined,
-                        h.span
-                          .attr("translate", "no")
-                          .class("inline-flex items-center gap-1.5 font-mono text-xs")
-                          .children(`ID: ${list.id}`),
-                      ),
-                  ),
-
-                  // Action Bar: Copy Link, Edit Details, Lock List, Delete List
-                  h.div.class("flex flex-wrap items-center gap-2.5 shrink-0").children(
-                    Button(h, { variant: "outline", size: "sm" })
-                      .on("click", ListDetailMessage.ClickedCopyManageLink())
-                      .children(
-                        Icon(h, model.copiedManageLink ? Check : Copy, { className: "size-4" }),
-                        model.copiedManageLink ? "Copied" : "Copy Manage Link",
-                      ),
-
-                    // Edit List Details Dialog
-                    Dialog(h, {
-                      key: `edit-list-dialog-${list.id}`,
-                      props: { open: model.editDialogOpen },
-                      onEmit: {
-                        RequestedOpen: () => ListDetailMessage.SetEditDialogOpen({ open: true }),
-                        RequestedClose: () => ListDetailMessage.SetEditDialogOpen({ open: false }),
-                        Settled: () => undefined,
-                      },
-                      view: (dialog) =>
-                        h.div.class("inline-flex").children(
-                          Button(h, {
-                            element: dialog.trigger(h.button),
-                            variant: "outline",
-                            size: "sm",
-                          }).children(Icon(h, Pencil, { className: "size-4" }), "Edit Details"),
-                          dialog.portal(h.div.class(dialogPortalClass()))?.children(
-                            dialog.backdrop(h.div.class(dialogBackdropClass())),
-                            dialog.viewport(h.div.class(dialogViewportClass())).children(
-                              dialog.popup(h.div.class(dialogPopupClass())).children(
-                                dialog
-                                  .title(h.h2.class(dialogTitleClass()))
-                                  .children("Edit Secret Santa List Details"),
-                                dialog
-                                  .description(h.p.class(dialogDescriptionClass()))
-                                  .children(
-                                    "Update your exchange name, date, budget, or holiday note anytime.",
-                                  ),
-                                Form(h, {
-                                  onEmit: () => ListDetailMessage.SubmittedEditList(),
-                                  view: (form) =>
-                                    form
-                                      .root(h.form.ref(EditListFormRef).class("space-y-4"))
-                                      .children(
-                                        FormErrorBanner(h, { error: model.editError }),
-                                        TextField(h, {
-                                          key: "edit-list-name",
-                                          label: "List Name",
-                                          name: "name",
-                                          placeholder: "Family Christmas 2026…",
-                                          autoComplete: "off",
-                                          field: validatedEdit.fields.name,
-                                          disabled: model.editSubmitting,
-                                          onUpdate: (value) =>
-                                            ListDetailMessage.ChangedEditName({ value }),
-                                          onBlur: ListDetailMessage.BlurredEditName(),
-                                        }),
-                                        h.div.class("grid gap-4 sm:grid-cols-2").children(
-                                          TextField(h, {
-                                            key: "edit-list-date",
-                                            label: "Exchange Date (optional)",
-                                            name: "exchangeDate",
-                                            type: "date",
-                                            field: validatedEdit.fields.exchangeDate,
-                                            disabled: model.editSubmitting,
-                                            onUpdate: (value) =>
-                                              ListDetailMessage.ChangedEditExchangeDate({ value }),
-                                            onBlur: ListDetailMessage.BlurredEditExchangeDate(),
-                                          }),
-                                          TextField(h, {
-                                            key: "edit-list-budget",
-                                            label: "Budget (optional)",
-                                            name: "budget",
-                                            placeholder: "$40 per gift…",
-                                            autoComplete: "off",
-                                            field: validatedEdit.fields.budget,
-                                            disabled: model.editSubmitting,
-                                            onUpdate: (value) =>
-                                              ListDetailMessage.ChangedEditBudget({ value }),
-                                            onBlur: ListDetailMessage.BlurredEditBudget(),
-                                          }),
-                                        ),
-                                        TextareaField(h, {
-                                          key: "edit-list-description",
-                                          label: "Holiday Message (optional)",
-                                          name: "description",
-                                          rows: 3,
-                                          placeholder:
-                                            "Wrap your gifts before Christmas Eve dinner…",
-                                          field: validatedEdit.fields.description,
-                                          disabled: model.editSubmitting,
-                                          onUpdate: (value) =>
-                                            ListDetailMessage.ChangedEditDescription({ value }),
-                                          onBlur: ListDetailMessage.BlurredEditDescription(),
-                                        }),
-                                        h.div.class(dialogFooterClass()).children(
-                                          Button(h, {
-                                            element: dialog.close(h.button),
-                                            variant: "outline",
-                                            props: { disabled: model.editSubmitting },
-                                          }).children("Cancel"),
-                                          SubmitButton(h, {
-                                            label: "Save Changes",
-                                            submittingLabel: "Saving…",
-                                            submitting: model.editSubmitting,
-                                          }),
-                                        ),
-                                      ),
-                                }),
-                              ),
-                            ),
-                          ),
-                        ),
-                    }),
-
-                    // Lock List Button
-                    Button(h, {
-                      variant: "secondary",
-                      size: "sm",
-                      props: { disabled: model.locking },
-                    })
-                      .on("click", ListDetailMessage.ClickedLockList())
-                      .children(
-                        model.locking
-                          ? Spinner(h, { className: "size-4" })
-                          : Icon(h, Lock, { className: "size-4" }),
-                        model.locking ? "Locking…" : "Lock List",
-                      ),
-
-                    // Delete List AlertDialog
-                    AlertDialog(h, {
-                      key: `delete-list-dialog-${list.id}`,
-                      props: { open: model.deleteDialogOpen },
-                      onEmit: {
-                        RequestedOpen: () => ListDetailMessage.SetDeleteDialogOpen({ open: true }),
-                        RequestedClose: () =>
-                          ListDetailMessage.SetDeleteDialogOpen({ open: false }),
-                        Settled: () => undefined,
-                      },
-                      view: (dialog) =>
-                        h.div.class("inline-flex").children(
-                          Button(h, {
-                            element: dialog.trigger(h.button),
-                            variant: "destructive",
-                            size: "sm",
-                          }).children(Icon(h, Trash2, { className: "size-4" }), "Delete List"),
-                          dialog.portal(h.div.class(alertDialogPortalClass()))?.children(
-                            dialog.backdrop(h.div.class(alertDialogBackdropClass())),
-                            dialog.viewport(h.div.class(alertDialogViewportClass())).children(
-                              dialog.popup(h.div.class(alertDialogPopupClass())).children(
-                                dialog
-                                  .title(h.h2.class(alertDialogTitleClass()))
-                                  .children(`Delete “${list.name}”?`),
-                                dialog
-                                  .description(h.p.class(alertDialogDescriptionClass()))
-                                  .children(
-                                    "This permanently deletes the Secret Santa List, all Participants, Assignments, and Reveal Links. This action cannot be undone.",
-                                  ),
-                                FormErrorBanner(h, { error: model.deleteError }),
-                                h.div.class(alertDialogFooterClass()).children(
-                                  Button(h, {
-                                    element: dialog.close(h.button),
-                                    variant: "outline",
-                                    props: { disabled: model.deleting },
-                                  }).children("Keep List"),
-                                  Button(h, {
-                                    variant: "destructive",
-                                    props: { disabled: model.deleting },
-                                  })
-                                    .on("click", ListDetailMessage.ConfirmedDeleteList())
+                      // Edit List Details Dialog
+                      Dialog(h, {
+                        key: `edit-list-dialog-${list.id}`,
+                        props: { open: model.editDialogOpen },
+                        onEmit: {
+                          RequestedOpen: () => ListDetailMessage.SetEditDialogOpen({ open: true }),
+                          RequestedClose: () =>
+                            ListDetailMessage.SetEditDialogOpen({ open: false }),
+                          Settled: () => undefined,
+                        },
+                        view: (dialog) =>
+                          h.div.class("inline-flex").children(
+                            Button(h, {
+                              element: dialog.trigger(h.button),
+                              variant: "outline",
+                              size: "sm",
+                            }).children(Icon(h, Pencil, { className: "size-4" }), "Edit Details"),
+                            dialog.portal(h.div.class(dialogPortalClass()))?.children(
+                              dialog.backdrop(h.div.class(dialogBackdropClass())),
+                              dialog.viewport(h.div.class(dialogViewportClass())).children(
+                                dialog.popup(h.div.class(dialogPopupClass())).children(
+                                  dialog
+                                    .title(h.h2.class(dialogTitleClass()))
+                                    .children("Edit Secret Santa List Details"),
+                                  dialog
+                                    .description(h.p.class(dialogDescriptionClass()))
                                     .children(
-                                      model.deleting
-                                        ? Spinner(h, { className: "size-4" })
-                                        : Icon(h, Trash2, { className: "size-4" }),
-                                      model.deleting ? "Deleting…" : "Delete Permanently",
+                                      "Update your exchange name, date, budget, or holiday note anytime.",
                                     ),
+                                  Form(h, {
+                                    onEmit: () => ListDetailMessage.SubmittedEditList(),
+                                    view: (form) =>
+                                      form
+                                        .root(h.form.ref(EditListFormRef).class("space-y-4"))
+                                        .children(
+                                          FormErrorBanner(h, { error: model.editError }),
+                                          TextField(h, {
+                                            key: "edit-list-name",
+                                            label: "List Name",
+                                            name: "name",
+                                            placeholder: "Family Christmas 2026…",
+                                            autoComplete: "off",
+                                            field: validatedEdit.fields.name,
+                                            disabled: model.editSubmitting,
+                                            onUpdate: (value) =>
+                                              ListDetailMessage.ChangedEditName({ value }),
+                                            onBlur: ListDetailMessage.BlurredEditName(),
+                                          }),
+                                          h.div.class("grid gap-4 sm:grid-cols-2").children(
+                                            TextField(h, {
+                                              key: "edit-list-date",
+                                              label: "Exchange Date (optional)",
+                                              name: "exchangeDate",
+                                              type: "date",
+                                              field: validatedEdit.fields.exchangeDate,
+                                              disabled: model.editSubmitting,
+                                              onUpdate: (value) =>
+                                                ListDetailMessage.ChangedEditExchangeDate({
+                                                  value,
+                                                }),
+                                              onBlur: ListDetailMessage.BlurredEditExchangeDate(),
+                                            }),
+                                            TextField(h, {
+                                              key: "edit-list-budget",
+                                              label: "Budget (optional)",
+                                              name: "budget",
+                                              placeholder: "$40 per gift…",
+                                              autoComplete: "off",
+                                              field: validatedEdit.fields.budget,
+                                              disabled: model.editSubmitting,
+                                              onUpdate: (value) =>
+                                                ListDetailMessage.ChangedEditBudget({ value }),
+                                              onBlur: ListDetailMessage.BlurredEditBudget(),
+                                            }),
+                                          ),
+                                          TextareaField(h, {
+                                            key: "edit-list-description",
+                                            label: "Holiday Message (optional)",
+                                            name: "description",
+                                            rows: 3,
+                                            placeholder:
+                                              "Wrap your gifts before Christmas Eve dinner…",
+                                            field: validatedEdit.fields.description,
+                                            disabled: model.editSubmitting,
+                                            onUpdate: (value) =>
+                                              ListDetailMessage.ChangedEditDescription({ value }),
+                                            onBlur: ListDetailMessage.BlurredEditDescription(),
+                                          }),
+                                          h.div.class(dialogFooterClass()).children(
+                                            Button(h, {
+                                              element: dialog.close(h.button),
+                                              variant: "outline",
+                                              props: { disabled: model.editSubmitting },
+                                            }).children("Cancel"),
+                                            SubmitButton(h, {
+                                              label: "Save Changes",
+                                              submittingLabel: "Saving…",
+                                              submitting: model.editSubmitting,
+                                            }),
+                                          ),
+                                        ),
+                                  }),
                                 ),
                               ),
                             ),
                           ),
+                      }),
+
+                      // Lock List Button
+                      Button(h, {
+                        variant: "secondary",
+                        size: "sm",
+                        props: { disabled: model.locking },
+                      })
+                        .on("click", ListDetailMessage.ClickedLockList())
+                        .children(
+                          model.locking
+                            ? Spinner(h, { className: "size-4" })
+                            : Icon(h, Lock, { className: "size-4" }),
+                          model.locking ? "Locking…" : "Lock List",
                         ),
-                    }),
-                  ),
-                ),
 
-              list.description !== null
-                ? h.div
-                    .class(
-                      "rounded-xl border border-outline-variant/50 bg-surface-container-low px-4 py-3 text-body-md text-foreground text-pretty",
-                    )
-                    .children(list.description)
-                : undefined,
-            ),
+                      // Delete List AlertDialog
+                      AlertDialog(h, {
+                        key: `delete-list-dialog-${list.id}`,
+                        props: { open: model.deleteDialogOpen },
+                        onEmit: {
+                          RequestedOpen: () =>
+                            ListDetailMessage.SetDeleteDialogOpen({ open: true }),
+                          RequestedClose: () =>
+                            ListDetailMessage.SetDeleteDialogOpen({ open: false }),
+                          Settled: () => undefined,
+                        },
+                        view: (dialog) =>
+                          h.div.class("inline-flex").children(
+                            Button(h, {
+                              element: dialog.trigger(h.button),
+                              variant: "destructive",
+                              size: "sm",
+                            }).children(Icon(h, Trash2, { className: "size-4" }), "Delete List"),
+                            dialog.portal(h.div.class(alertDialogPortalClass()))?.children(
+                              dialog.backdrop(h.div.class(alertDialogBackdropClass())),
+                              dialog.viewport(h.div.class(alertDialogViewportClass())).children(
+                                dialog.popup(h.div.class(alertDialogPopupClass())).children(
+                                  dialog
+                                    .title(h.h2.class(alertDialogTitleClass()))
+                                    .children(`Delete “${list.name}”?`),
+                                  dialog
+                                    .description(h.p.class(alertDialogDescriptionClass()))
+                                    .children(
+                                      "This permanently deletes the Secret Santa List, all Participants, Assignments, and Reveal Links. This action cannot be undone.",
+                                    ),
+                                  FormErrorBanner(h, { error: model.deleteError }),
+                                  h.div.class(alertDialogFooterClass()).children(
+                                    Button(h, {
+                                      element: dialog.close(h.button),
+                                      variant: "outline",
+                                      props: { disabled: model.deleting },
+                                    }).children("Keep List"),
+                                    Button(h, {
+                                      variant: "destructive",
+                                      props: { disabled: model.deleting },
+                                    })
+                                      .on("click", ListDetailMessage.ConfirmedDeleteList())
+                                      .children(
+                                        model.deleting
+                                          ? Spinner(h, { className: "size-4" })
+                                          : Icon(h, Trash2, { className: "size-4" }),
+                                        model.deleting ? "Deleting…" : "Delete Permanently",
+                                      ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      }),
+                    ),
+                  ),
 
-            // Participants Placeholder Section (built in T3)
-            h.section
-              .attr("aria-labelledby", "participants-section-heading")
-              .class(cardClass())
-              .children(
-                h.div
-                  .class(cardHeaderClass())
-                  .children(
-                    h.div
-                      .class("flex items-center justify-between gap-3")
-                      .children(
-                        h.div
-                          .class("flex items-center gap-2 text-secondary")
-                          .children(
-                            Icon(h, Users, { className: "size-5" }),
-                            h.h2
-                              .attr("id", "participants-section-heading")
-                              .class(cardTitleClass())
-                              .children("Participants"),
-                          ),
-                        Badge(h, { variant: "outline" }).children("0 Participants"),
-                      ),
-                    h.p
-                      .class(cardDescriptionClass())
-                      .children(
-                        "Add at least 3 family members or friends to run your Secret Santa draw.",
-                      ),
-                  ),
-                Separator(h, {}),
-                h.div
-                  .class(cardContentClass("flex flex-col items-center py-10 text-center space-y-4"))
-                  .children(
-                    SnowmanHelperIllustration(h, {
-                      className: "w-32",
-                      label: "Cozy snowman waiting for participants",
-                    }),
-                    h.div
-                      .class("space-y-1.5 max-w-md")
-                      .children(
-                        h.h3
-                          .class("font-display text-title-md text-foreground")
-                          .children("Your Draft Roster Is Ready"),
-                        h.p
-                          .class("text-body-sm text-on-surface-variant text-pretty")
-                          .children(
-                            "Participant roster management, single-cycle draw, Spoiler Shield, and Invite Delivery tracking connect right here next.",
-                          ),
-                      ),
-                  ),
+                list.description !== null
+                  ? h.div
+                      .class(
+                        "rounded-xl border border-outline-variant/50 bg-surface-container-low px-4 py-3 text-body-md text-foreground text-pretty",
+                      )
+                      .children(list.description)
+                  : undefined,
               ),
+
+              // Participant Roster Workspace
+              ParticipantRosterSection(h, {
+                key: `participant-roster-${list.id}`,
+                props: {
+                  listId: list.id,
+                  listStatus: list.status,
+                  participants: list.participants,
+                },
+                onEmit: (event) =>
+                  ParticipantRosterEvents.match(event, {
+                    Created: ({ participant }) =>
+                      ListDetailMessage.RosterParticipantCreated({ participant }),
+                    Updated: ({ participant }) =>
+                      ListDetailMessage.RosterParticipantUpdated({ participant }),
+                    Deleted: ({ participantId }) =>
+                      ListDetailMessage.RosterParticipantDeleted({ participantId }),
+                    ListLocked: () => ListDetailMessage.RosterReportedLocked(),
+                    ListMissing: () => ListDetailMessage.RosterReportedMissing(),
+                  }),
+              }),
+            ),
           );
         }
       }
@@ -1203,7 +1227,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
       },
       slots: {
         actions: View.toNode(h.span.class("hidden")),
-        children: View.toNode(renderBody()),
+        children: renderBody(),
       },
     });
   },

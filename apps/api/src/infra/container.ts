@@ -9,6 +9,7 @@ import { createLogger } from "@/core/logger";
 import { CryptoOrganizerAuthAdapter } from "@/infra/auth/organizer-auth";
 import { createDb } from "@/infra/db/client";
 import { DrizzleListsRepository } from "@/infra/db/repositories/lists-repository";
+import { DrizzleParticipantsRepository } from "@/infra/db/repositories/participants-repository";
 import { createMetricsAdapter } from "@/infra/observability";
 import { BullMQQueueAdapter, MemoryQueueAdapter } from "@/infra/queue";
 import { MemoryPubSubAdapter, RedisPubSubAdapter } from "@/infra/realtime";
@@ -125,6 +126,7 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
   });
 
   const listsRepo = new DrizzleListsRepository(db);
+  const participantsRepo = new DrizzleParticipantsRepository(db);
 
   const markShuttingDown = () => {
     shuttingDown = true;
@@ -154,6 +156,7 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
     pubsub,
     organizerAuth,
     listsRepo,
+    participantsRepo,
     db,
     client,
     checkDb: ping,

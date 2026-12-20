@@ -9,6 +9,12 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { App } from "#app/app";
 import {
+  CreateParticipantCommand,
+  ParticipantRosterEvents,
+  ParticipantRosterMessage,
+  ParticipantRosterSectionNoDeps,
+} from "#features/lists/ui/participant-roster-section";
+import {
   FetchListDetail,
   ListDetailMessage,
   ListDetailRoutePageNoDeps,
@@ -16,7 +22,7 @@ import {
   ReadClipboardOrigin,
   SaveEditList,
 } from "#routes/list-detail";
-import type { SecretSantaList } from "#shared/api/client";
+import type { Participant, SecretSantaList } from "#shared/api/client";
 import { ClipboardService } from "#shared/lib/clipboard";
 import { RecentListsStorage } from "#shared/lib/recent-lists";
 import { AppRoute } from "#shared/routing/routes";
@@ -30,6 +36,7 @@ const LIST_A: SecretSantaList = {
   budget: "$40",
   description: "Bring cocoa and cookies!",
   status: "draft",
+  participants: [],
   createdAt: "2026-12-20T00:00:00.000Z",
   updatedAt: "2026-12-20T00:00:00.000Z",
 };
@@ -41,6 +48,7 @@ const LIST_B: SecretSantaList = {
   budget: "$25",
   description: "Desk gifts only.",
   status: "draft",
+  participants: [],
   createdAt: "2026-12-20T00:00:00.000Z",
   updatedAt: "2026-12-20T00:00:00.000Z",
 };
@@ -412,6 +420,440 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
         expect(story.model.status).toBe("locked");
         expect(story.model.list).toBeNull();
         expect(Option.isNone(story.model.actionError)).toBe(true);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "manages Draft Participant Roster: Snowman empty state, Add/Edit/Delete, 409 duplicate-email inline error, and 3-person readiness progress",
+    () =>
+      Effect.gen(function* () {
+        let nextNum = 1;
+        let roster: Array<Participant> = [];
+
+        const fakeHttp = makeTestHttpClient({
+          "GET /api/v1/lists/list-alpha": () =>
+            jsonResponse({ ...LIST_A, participants: [...roster] }),
+          "POST /api/v1/lists/list-alpha/participants": ({ body }) => {
+            const payload = body as { name: string; email: string; giftHint?: string | null };
+            const normalizedEmail = payload.email.trim().toLowerCase();
+            if (roster.some((p) => p.email === normalizedEmail)) {
+              return jsonResponse(
+                {
+                  error: {
+                    code: "DUPLICATE_EMAIL",
+                    message:
+                      "A participant with this email address is already on this Secret Santa List.",
+                    requestId: "req-dup-email",
+                  },
+                },
+                { status: 409 },
+              );
+            }
+            const created: Participant = {
+              id: `part-${nextNum++}`,
+              listId: "list-alpha",
+              name: payload.name.trim(),
+              email: normalizedEmail,
+              giftHint:
+                payload.giftHint && payload.giftHint.trim().length > 0
+                  ? payload.giftHint.trim()
+                  : null,
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            };
+            roster = [...roster, created];
+            return jsonResponse(created, { status: 201 });
+          },
+          "PATCH /api/v1/lists/list-alpha/participants/part-1": ({ body }) => {
+            const payload = body as { name?: string; email?: string; giftHint?: string | null };
+            const normalizedEmail = payload.email?.trim().toLowerCase();
+            if (
+              normalizedEmail !== undefined &&
+              roster.some((p) => p.id !== "part-1" && p.email === normalizedEmail)
+            ) {
+              return jsonResponse(
+                {
+                  error: {
+                    code: "DUPLICATE_EMAIL",
+                    message:
+                      "A participant with this email address is already on this Secret Santa List.",
+                    requestId: "req-dup-edit",
+                  },
+                },
+                { status: 409 },
+              );
+            }
+            const existing = roster.find((p) => p.id === "part-1");
+            if (!existing) {
+              return jsonResponse(
+                { error: { code: "NOT_FOUND", message: "Not found", requestId: "req-404" } },
+                { status: 404 },
+              );
+            }
+            const updated: Participant = {
+              ...existing,
+              name: payload.name !== undefined ? payload.name.trim() : existing.name,
+              email: normalizedEmail ?? existing.email,
+              giftHint:
+                payload.giftHint !== undefined
+                  ? payload.giftHint && payload.giftHint.trim().length > 0
+                    ? payload.giftHint.trim()
+                    : null
+                  : existing.giftHint,
+            };
+            roster = roster.map((p) => (p.id === "part-1" ? updated : p));
+            return jsonResponse(updated);
+          },
+          "DELETE /api/v1/lists/list-alpha/participants/part-2": () => {
+            roster = roster.filter((p) => p.id !== "part-2");
+            return emptyResponse(204);
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, {
+            route: AppRoute.ListDetail({ params: { id: "list-alpha" } }),
+          });
+          yield* TestHost.settle;
+
+          // Empty state: Cozy Snowman & 0 of 3 readiness counter
+          yield* play
+            .expect(HtmlLocator.role("img", { name: /Cozy snowman waiting for participants/i }))
+            .toExist();
+          yield* play.expect(Locator.text("No Participants Yet")).toExist();
+          yield* play
+            .expect(
+              Locator.text(
+                "0 of 3 Participants added — add 3 people to unlock the Secret Santa draw.",
+              ),
+            )
+            .toExist();
+          yield* play
+            .expect(HtmlLocator.role("progressbar", { name: "Secret Santa draw readiness" }))
+            .toHaveAttribute("aria-valuenow", "0");
+
+          // Add Participant #1
+          const addForm = Locator.testId("add-participant-form");
+          yield* play.type(
+            HtmlLocator.label("Participant Name").pipe(Locator.inside(addForm)),
+            "Clara Guerreiro",
+          );
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(addForm)),
+            "Clara@Example.com",
+          );
+          yield* play.type(
+            HtmlLocator.label("Gift Hint (optional)").pipe(Locator.inside(addForm)),
+            "Warm wool socks",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Add Participant" }).pipe(Locator.inside(addForm)),
+          );
+          yield* TestHost.settle;
+
+          // Snowman empty state is gone, Clara appears normalized, readiness is 1 of 3
+          yield* play.expect(Locator.text("No Participants Yet")).toBeAbsent();
+          yield* play.expect(Locator.text("Clara Guerreiro")).toExist();
+          yield* play.expect(Locator.text("clara@example.com")).toExist();
+          yield* play.expect(Locator.text("Warm wool socks")).toExist();
+          yield* play
+            .expect(
+              Locator.text(
+                "1 of 3 Participants added — add 2 more to unlock the Secret Santa draw.",
+              ),
+            )
+            .toExist();
+
+          // Duplicate email returns 409 and shows inline error on the Email Address field
+          yield* play.type(
+            HtmlLocator.label("Participant Name").pipe(Locator.inside(addForm)),
+            "Clara Duplicate",
+          );
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(addForm)),
+            "CLARA@example.com",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Add Participant" }).pipe(Locator.inside(addForm)),
+          );
+          yield* TestHost.settle;
+
+          yield* play
+            .expect(
+              Locator.text(
+                "A participant with this email address is already on this Secret Santa List.",
+              ),
+            )
+            .toExist();
+
+          // Add Participant #2 & #3 -> Ready to draw!
+          yield* play.type(
+            HtmlLocator.label("Participant Name").pipe(Locator.inside(addForm)),
+            "Mateus",
+          );
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(addForm)),
+            "mateus@example.com",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Add Participant" }).pipe(Locator.inside(addForm)),
+          );
+          yield* TestHost.settle;
+
+          yield* play
+            .expect(
+              Locator.text(
+                "2 of 3 Participants added — add 1 more to unlock the Secret Santa draw.",
+              ),
+            )
+            .toExist();
+
+          yield* play.type(
+            HtmlLocator.label("Participant Name").pipe(Locator.inside(addForm)),
+            "Sofia",
+          );
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(addForm)),
+            "sofia@example.com",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Add Participant" }).pipe(Locator.inside(addForm)),
+          );
+          yield* TestHost.settle;
+
+          yield* play.expect(Locator.text("Ready to draw! 3 Participants on the list.")).toExist();
+          yield* play
+            .expect(HtmlLocator.role("progressbar", { name: "Secret Santa draw readiness" }))
+            .toHaveAttribute("aria-valuenow", "3");
+
+          // Inline Edit Clara: reject duplicate email (409), then save valid update
+          yield* play.click(HtmlLocator.role("button", { name: "Edit Clara Guerreiro" }));
+          const editForm = Locator.testId("edit-participant-form");
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(editForm)),
+            "mateus@example.com",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Save Participant" }).pipe(Locator.inside(editForm)),
+          );
+          yield* TestHost.settle;
+
+          yield* play
+            .expect(
+              Locator.text(
+                "A participant with this email address is already on this Secret Santa List.",
+              ).pipe(Locator.inside(editForm)),
+            )
+            .toExist();
+
+          yield* play.type(
+            HtmlLocator.label("Participant Name").pipe(Locator.inside(editForm)),
+            "Clara G.",
+          );
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(editForm)),
+            "clara@example.com",
+          );
+          yield* play.type(
+            HtmlLocator.label("Gift Hint (optional)").pipe(Locator.inside(editForm)),
+            "Hand-knit scarf",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Save Participant" }).pipe(Locator.inside(editForm)),
+          );
+          yield* TestHost.settle;
+
+          yield* play.expect(Locator.text("Clara G.")).toExist();
+          yield* play.expect(Locator.text("Hand-knit scarf")).toExist();
+
+          // Safe Delete Mateus via AlertDialog confirmation
+          yield* play.click(HtmlLocator.role("button", { name: "Remove Mateus" }));
+          yield* play.expect(HtmlLocator.role("heading", { name: /Remove “Mateus”/i })).toExist();
+          yield* play.click(HtmlLocator.role("button", { name: "Remove Participant" }));
+          yield* TestHost.settle;
+
+          yield* play.expect(Locator.text("mateus@example.com")).toBeAbsent();
+          yield* play
+            .expect(
+              Locator.text(
+                "2 of 3 Participants added — add 1 more to unlock the Secret Santa draw.",
+              ),
+            )
+            .toExist();
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(makeAppTestLayer({ url: "/lists/list-alpha", httpClient: fakeHttp })),
+        );
+      }),
+  );
+
+  it.effect(
+    "resets Participant draft inputs, inline edit buffers, and inline errors when navigating from List A to List B",
+    () =>
+      Effect.gen(function* () {
+        const listAWithParticipant: SecretSantaList = {
+          ...LIST_A,
+          participants: [
+            {
+              id: "part-a1",
+              listId: "list-alpha",
+              name: "Alpha Aunt",
+              email: "aunt@example.com",
+              giftHint: "Tea kettle",
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        };
+        const listBWithParticipant: SecretSantaList = {
+          ...LIST_B,
+          participants: [
+            {
+              id: "part-b1",
+              listId: "list-bravo",
+              name: "Bravo Coworker",
+              email: "coworker@example.com",
+              giftHint: null,
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        };
+
+        const fakeHttp = makeTestHttpClient({
+          "GET /api/v1/lists/list-alpha": () => jsonResponse(listAWithParticipant),
+          "GET /api/v1/lists/list-bravo": () => jsonResponse(listBWithParticipant),
+        });
+
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, {
+            route: AppRoute.ListDetail({ params: { id: "list-alpha" } }),
+          });
+          yield* TestHost.settle;
+
+          // Dirty the add form (with validation error) and open inline edit on List A
+          const addForm = Locator.testId("add-participant-form");
+          yield* play.type(
+            HtmlLocator.label("Participant Name").pipe(Locator.inside(addForm)),
+            "Unsaved Draft Person",
+          );
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(addForm)),
+            "not-an-email",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Add Participant" }).pipe(Locator.inside(addForm)),
+          );
+          yield* play.expect(Locator.text("Enter a valid email address")).toExist();
+
+          yield* play.click(HtmlLocator.role("button", { name: "Edit Alpha Aunt" }));
+          yield* play.expect(Locator.testId("edit-participant-form")).toExist();
+
+          // Navigate to List B
+          const router = yield* Router.Router;
+          yield* router.push(AppRoute.ListDetail({ params: { id: "list-bravo" } }));
+          yield* TestHost.settle;
+
+          // Draft inputs, errors, and inline edit buffer from List A must be completely cleared
+          yield* play.expect(Locator.testId("edit-participant-form")).toBeAbsent();
+          yield* play.expect(Locator.text("Enter a valid email address")).toBeAbsent();
+          yield* play.expect(Locator.text("Alpha Aunt")).toBeAbsent();
+          yield* play.expect(Locator.text("Bravo Coworker")).toExist();
+          yield* play
+            .expect(
+              HtmlLocator.label("Participant Name").pipe(
+                Locator.inside(Locator.testId("add-participant-form")),
+              ),
+            )
+            .toHaveValue("");
+          yield* play
+            .expect(
+              HtmlLocator.label("Email Address").pipe(
+                Locator.inside(Locator.testId("add-participant-form")),
+              ),
+            )
+            .toHaveValue("");
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(makeAppTestLayer({ url: "/lists/list-alpha", httpClient: fakeHttp })),
+        );
+      }),
+  );
+
+  it.effect(
+    "Story: ignores stale CreateParticipantCommand completion when guard listId or seq no longer matches",
+    () =>
+      Effect.gen(function* () {
+        const story = yield* Story.make(ParticipantRosterSectionNoDeps, {
+          listId: "list-alpha",
+          listStatus: "draft",
+          participants: [],
+        });
+
+        // Submit add (bumps requestSeq to 2) and keep pending
+        story
+          .send(ParticipantRosterMessage.ChangedAddName({ value: "Clara" }))
+          .send(ParticipantRosterMessage.ChangedAddEmail({ value: "clara@example.com" }))
+          .send(ParticipantRosterMessage.SubmittedAdd())
+          .keepPending(CreateParticipantCommand);
+
+        expect(story.model.addSubmitting).toBe(true);
+        expect(story.model.requestSeq).toBe(2);
+
+        // A stale completion from an earlier seq (1) or different listId must be ignored
+        story.send(
+          ParticipantRosterMessage.SucceededAdd({
+            guard: { seq: 1, listId: "list-alpha" },
+            participant: {
+              id: "stale-part",
+              listId: "list-alpha",
+              name: "Stale Person",
+              email: "stale@example.com",
+              giftHint: null,
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+          }),
+        );
+        expect(story.model.addSubmitting).toBe(true);
+
+        story.send(
+          ParticipantRosterMessage.SucceededAdd({
+            guard: { seq: 2, listId: "list-other" },
+            participant: {
+              id: "other-part",
+              listId: "list-other",
+              name: "Other List Person",
+              email: "other@example.com",
+              giftHint: null,
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+          }),
+        );
+        expect(story.model.addSubmitting).toBe(true);
+
+        // Matching guard { seq: 2, listId: "list-alpha" } clears addForm and emits Created
+        const realParticipant: Participant = {
+          id: "real-part",
+          listId: "list-alpha",
+          name: "Clara",
+          email: "clara@example.com",
+          giftHint: null,
+          createdAt: "2026-12-20T00:00:00.000Z",
+          updatedAt: "2026-12-20T00:00:00.000Z",
+        };
+        story
+          .resolve(
+            CreateParticipantCommand,
+            ParticipantRosterMessage.SucceededAdd({
+              guard: { seq: 2, listId: "list-alpha" },
+              participant: realParticipant,
+            }),
+          )
+          .emitted(ParticipantRosterEvents.Created({ participant: realParticipant }));
+        expect(story.model.addSubmitting).toBe(false);
+        expect(story.model.addForm.values).toEqual({ name: "", email: "", giftHint: "" });
       }).pipe(Effect.scoped),
   );
 });

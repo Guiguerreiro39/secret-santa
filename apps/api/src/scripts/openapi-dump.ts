@@ -2,6 +2,7 @@ import type { CachePort, ScopedCache } from "@/core/ports/cache";
 import type { ListsRepositoryPort } from "@/core/ports/lists-repository";
 import type { MetricsPort } from "@/core/ports/metrics";
 import type { OrganizerAuthPort } from "@/core/ports/organizer-auth";
+import type { ParticipantsRepositoryPort } from "@/core/ports/participants-repository";
 import type { PubSubPort } from "@/core/ports/pubsub";
 import type { QueuePort } from "@/core/ports/queue";
 import type { RateLimiterPort } from "@/core/ports/rate-limit";
@@ -120,6 +121,16 @@ function createInertListsRepo(): ListsRepositoryPort {
   };
 }
 
+function createInertParticipantsRepo(): ParticipantsRepositoryPort {
+  return {
+    listByListId: async () => unsupportedStub("participantsRepo.listByListId"),
+    findByIdInList: async () => unsupportedStub("participantsRepo.findByIdInList"),
+    create: async () => unsupportedStub("participantsRepo.create"),
+    update: async () => unsupportedStub("participantsRepo.update"),
+    delete: async () => unsupportedStub("participantsRepo.delete"),
+  };
+}
+
 function createStubPlatformDeps(): PlatformDeps {
   const env = EnvSchema.parse({
     NODE_ENV: "test",
@@ -136,6 +147,7 @@ function createStubPlatformDeps(): PlatformDeps {
     pubsub: createInertPubSub(),
     organizerAuth: createInertOrganizerAuth(),
     listsRepo: createInertListsRepo(),
+    participantsRepo: createInertParticipantsRepo(),
     checkDb: async () => unsupportedStub("checkDb"),
   };
 }

@@ -23,6 +23,7 @@ describe("HomeRoutePage (/)", () => {
           budget: "$40",
           description: null,
           status: "draft" as const,
+          participants: [],
           createdAt: "2026-12-20T00:00:00.000Z",
           updatedAt: "2026-12-20T00:00:00.000Z",
         };

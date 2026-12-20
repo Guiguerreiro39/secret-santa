@@ -5,12 +5,16 @@ import * as Match from "effect/Match";
 import * as Ref from "effect/Ref";
 import { ApiClient } from "#shared/api/client";
 import {
+  type BadRequestError,
+  ConflictError,
   type InternalServerError,
+  type NotFoundError,
   type RateLimitedError,
   SchemaDecodeError,
   ServiceUnavailableError,
   type UnauthorizedError,
   type UnknownError,
+  type ValidationError,
 } from "#shared/api/errors";
 import { ApiHttpClient } from "#shared/api/http-client";
 import { UnauthorizedHandler } from "#shared/api/unauthorized-handler";
@@ -116,6 +120,7 @@ describe("shared/api/client", () => {
   it("preserves narrow per-endpoint error unions at compile time via MapOpenApiError", () => {
     type Api = typeof ApiClient.Service;
     type GetReadyError = Effect.Error<ReturnType<Api["getReady"]>>;
+    type CreateParticipantError = Effect.Error<ReturnType<Api["createParticipant"]>>;
 
     expectTypeOf<GetReadyError>().toEqualTypeOf<
       | RateLimitedError
@@ -124,7 +129,52 @@ describe("shared/api/client", () => {
       | SchemaDecodeError
       | UnknownError
     >();
+
+    expectTypeOf<CreateParticipantError>().toEqualTypeOf<
+      | BadRequestError
+      | UnauthorizedError
+      | NotFoundError
+      | ConflictError
+      | ValidationError
+      | RateLimitedError
+      | InternalServerError
+      | ServiceUnavailableError
+      | SchemaDecodeError
+      | UnknownError
+    >();
   });
+
+  it.effect("maps 409 DUPLICATE_EMAIL from createParticipant to ConflictError", () =>
+    Effect.gen(function* () {
+      const { layer } = makeClientTestLayer({
+        "POST /api/v1/lists/list-1/participants": () =>
+          jsonResponse(
+            {
+              error: {
+                code: "DUPLICATE_EMAIL",
+                message:
+                  "A participant with this email address is already on this Secret Santa List.",
+                requestId: "req-dup",
+              },
+            },
+            { status: 409 },
+          ),
+      });
+
+      yield* Effect.gen(function* () {
+        const api = yield* ApiClient;
+        const err = yield* Effect.flip(
+          api.createParticipant("list-1", {
+            payload: { name: "Clara", email: "clara@example.com", giftHint: null },
+          }),
+        );
+        expect(err).toBeInstanceOf(ConflictError);
+        if (err._tag === "ConflictError") {
+          expect(err.code).toBe("DUPLICATE_EMAIL");
+        }
+      }).pipe(Effect.provide(layer));
+    }),
+  );
 
   it.effect(
     "handles runtime 503, 429, and undeclared HTTP statuses soundly in exhaustive Match.valueTags",

@@ -10,7 +10,27 @@ export const ListIdParamSchema = z.object({
   }),
 });
 
+export const ParticipantIdParamSchema = ListIdParamSchema.extend({
+  participantId: z.string().trim().min(1).max(128).openapi({
+    param: {
+      name: "participantId",
+      in: "path",
+    },
+    example: "550e8400-e29b-41d4-a716-446655440001",
+  }),
+});
+
 export const SecretSantaListStatusSchema = z.enum(["draft", "drawn"]);
+
+export const ParticipantResponseSchema = z.object({
+  id: z.string(),
+  listId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  giftHint: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
 
 export const SecretSantaListResponseSchema = z.object({
   id: z.string(),
@@ -19,6 +39,7 @@ export const SecretSantaListResponseSchema = z.object({
   budget: z.string().nullable(),
   description: z.string().nullable(),
   status: SecretSantaListStatusSchema,
+  participants: z.array(ParticipantResponseSchema),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -70,4 +91,55 @@ export const LockListResponseSchema = z.object({
   locked: z.literal(true),
 });
 
+export const CreateParticipantBodySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Participant name is required")
+    .max(120, "Participant name must be 120 characters or fewer"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email address is required")
+    .max(254, "Email address must be 254 characters or fewer")
+    .email("Enter a valid email address"),
+  giftHint: z
+    .string()
+    .trim()
+    .max(500, "Gift hint must be 500 characters or fewer")
+    .nullable()
+    .optional(),
+});
+
+export const UpdateParticipantBodySchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Participant name cannot be empty")
+      .max(120, "Participant name must be 120 characters or fewer")
+      .optional(),
+    email: z
+      .string()
+      .trim()
+      .min(1, "Email address cannot be empty")
+      .max(254, "Email address must be 254 characters or fewer")
+      .email("Enter a valid email address")
+      .optional(),
+    giftHint: z
+      .string()
+      .trim()
+      .max(500, "Gift hint must be 500 characters or fewer")
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    data =>
+      data.name !== undefined
+      || data.email !== undefined
+      || data.giftHint !== undefined,
+    { message: "At least one field must be provided to update" },
+  );
+
+export type ParticipantResponse = z.infer<typeof ParticipantResponseSchema>;
 export type SecretSantaListResponse = z.infer<typeof SecretSantaListResponseSchema>;

@@ -8,6 +8,13 @@
       "when": 1797807412942,
       "tag": "0000_neat_dakota_north",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797809188921,
+      "tag": "0001_slow_silver_sable",
+      "breakpoints": true
     }
   ]
 }

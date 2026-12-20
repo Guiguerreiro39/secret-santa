@@ -1,15 +1,22 @@
 import type { Context } from "hono";
 import type {
   createListRoute,
+  createParticipantRoute,
   deleteListRoute,
+  deleteParticipantRoute,
   getListRoute,
   lockListRoute,
   unlockListRoute,
   updateListRoute,
+  updateParticipantRoute,
 } from "./lists.routes";
-import type { SecretSantaListResponse } from "./lists.schema";
+import type { ParticipantResponse, SecretSantaListResponse } from "./lists.schema";
 import type { ListsRepositoryPort, SecretSantaListRecord } from "@/core/ports/lists-repository";
 import type { OrganizerAuthPort } from "@/core/ports/organizer-auth";
+import type {
+  ParticipantRecord,
+  ParticipantsRepositoryPort,
+} from "@/core/ports/participants-repository";
 import type { RateLimiterPort } from "@/core/ports/rate-limit";
 import type { AppBindings, AppRouteHandler } from "@/core/types";
 import type { Env } from "@/env";
@@ -20,11 +27,13 @@ import {
   setOrganizerSessionCookie,
 } from "@/core/auth";
 import { NotFoundError, UnauthorizedError } from "@/core/errors";
+import { createParticipantsService } from "./participants.service";
 
 export interface ListsModuleDeps {
   env: Pick<Env, "NODE_ENV" | "RATE_LIMIT_ENABLED" | "TRUST_PROXY">;
   organizerAuth: OrganizerAuthPort;
   listsRepo: ListsRepositoryPort;
+  participantsRepo: ParticipantsRepositoryPort;
   rateLimiter: RateLimiterPort;
 }
 
@@ -39,7 +48,22 @@ function normalizeOptionalText(value: string | null | undefined): string | null 
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function toPublicList(record: SecretSantaListRecord): SecretSantaListResponse {
+function toPublicParticipant(record: ParticipantRecord): ParticipantResponse {
+  return {
+    id: record.id,
+    listId: record.listId,
+    name: record.name,
+    email: record.email,
+    giftHint: record.giftHint,
+    createdAt: record.createdAt.toISOString(),
+    updatedAt: record.updatedAt.toISOString(),
+  };
+}
+
+function toPublicList(
+  record: SecretSantaListRecord,
+  participants: readonly ParticipantRecord[],
+): SecretSantaListResponse {
   return {
     id: record.id,
     name: record.name,
@@ -47,6 +71,7 @@ function toPublicList(record: SecretSantaListRecord): SecretSantaListResponse {
     budget: record.budget,
     description: record.description,
     status: record.status,
+    participants: participants.map(toPublicParticipant),
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
   };
@@ -54,6 +79,15 @@ function toPublicList(record: SecretSantaListRecord): SecretSantaListResponse {
 
 export function createListsHandlers(deps: ListsModuleDeps) {
   const isProduction = deps.env.NODE_ENV === "production";
+  const participantsService = createParticipantsService(deps.participantsRepo);
+
+  const requireResolvedList = async (c: Context<AppBindings>, id: string) => {
+    const list = c.get("secretSantaList") ?? (await deps.listsRepo.findById(id));
+    if (!list) {
+      throw new NotFoundError("Secret Santa List not found");
+    }
+    return list;
+  };
 
   const grantListSession = (c: Context<AppBindings>, listId: string) => {
     const currentToken = readOrganizerSessionToken(c);
@@ -88,7 +122,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     grantListSession(c, created.id);
     c.header("Cache-Control", "private, no-store");
 
-    return c.json(toPublicList(created), 201);
+    return c.json(toPublicList(created, []), 201);
   };
 
   const unlockList: AppRouteHandler<typeof unlockListRoute> = async (c) => {
@@ -111,10 +145,12 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       });
     }
 
+    const participants = await participantsService.listForList(list.id);
+
     grantListSession(c, list.id);
     c.header("Cache-Control", "private, no-store");
 
-    return c.json(toPublicList(list), 200);
+    return c.json(toPublicList(list, participants), 200);
   };
 
   const lockList: AppRouteHandler<typeof lockListRoute> = (c) => {
@@ -127,13 +163,11 @@ export function createListsHandlers(deps: ListsModuleDeps) {
 
   const getList: AppRouteHandler<typeof getListRoute> = async (c) => {
     const { id } = c.req.valid("param");
-    const list = c.get("secretSantaList") ?? (await deps.listsRepo.findById(id));
-    if (!list) {
-      throw new NotFoundError("Secret Santa List not found");
-    }
+    const list = await requireResolvedList(c, id);
+    const participants = await participantsService.listForList(list.id);
 
     c.header("Cache-Control", "private, no-store");
-    return c.json(toPublicList(list), 200);
+    return c.json(toPublicList(list, participants), 200);
   };
 
   const updateList: AppRouteHandler<typeof updateListRoute> = async (c) => {
@@ -157,8 +191,10 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       throw new NotFoundError("Secret Santa List not found");
     }
 
+    const participants = await participantsService.listForList(updated.id);
+
     c.header("Cache-Control", "private, no-store");
-    return c.json(toPublicList(updated), 200);
+    return c.json(toPublicList(updated, participants), 200);
   };
 
   const deleteList: AppRouteHandler<typeof deleteListRoute> = async (c) => {
@@ -174,6 +210,46 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     return c.body(null, 204);
   };
 
+  const createParticipant: AppRouteHandler<typeof createParticipantRoute> = async (c) => {
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const list = await requireResolvedList(c, id);
+
+    const created = await participantsService.addParticipant(list, {
+      name: body.name,
+      email: body.email,
+      ...(body.giftHint !== undefined ? { giftHint: body.giftHint } : {}),
+    });
+
+    c.header("Cache-Control", "private, no-store");
+    return c.json(toPublicParticipant(created), 201);
+  };
+
+  const updateParticipant: AppRouteHandler<typeof updateParticipantRoute> = async (c) => {
+    const { id, participantId } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const list = await requireResolvedList(c, id);
+
+    const updated = await participantsService.updateParticipant(list, participantId, {
+      ...(body.name !== undefined ? { name: body.name } : {}),
+      ...(body.email !== undefined ? { email: body.email } : {}),
+      ...(body.giftHint !== undefined ? { giftHint: body.giftHint } : {}),
+    });
+
+    c.header("Cache-Control", "private, no-store");
+    return c.json(toPublicParticipant(updated), 200);
+  };
+
+  const deleteParticipant: AppRouteHandler<typeof deleteParticipantRoute> = async (c) => {
+    const { id, participantId } = c.req.valid("param");
+    const list = await requireResolvedList(c, id);
+
+    await participantsService.removeParticipant(list, participantId);
+
+    c.header("Cache-Control", "private, no-store");
+    return c.body(null, 204);
+  };
+
   return {
     createList,
     unlockList,
@@ -181,5 +257,8 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     getList,
     updateList,
     deleteList,
+    createParticipant,
+    updateParticipant,
+    deleteParticipant,
   };
 }

@@ -16,6 +16,8 @@ const EXPECTED_ROUTE_METHODS: Record<string, string[]> = {
   "/api/v1/lists/{id}": ["get", "patch", "delete"],
   "/api/v1/lists/{id}/unlock": ["post"],
   "/api/v1/lists/{id}/lock": ["post"],
+  "/api/v1/lists/{id}/participants": ["post"],
+  "/api/v1/lists/{id}/participants/{participantId}": ["patch", "delete"],
 };
 
 describe("openapi Contract Dump", () => {

@@ -40,9 +40,25 @@ describe("database kernel", () => {
     const domainTables = await client.query<{ table_name: string }>(
       `SELECT table_name
        FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_name = 'secret_santa_lists'`,
+       WHERE table_schema = 'public'
+         AND table_name IN ('secret_santa_lists', 'participants')
+       ORDER BY table_name`,
     );
-    expect(domainTables.rows.map(row => row.table_name)).toEqual(["secret_santa_lists"]);
+    expect(domainTables.rows.map(row => row.table_name)).toEqual([
+      "participants",
+      "secret_santa_lists",
+    ]);
+
+    const participantIndexes = await client.query<{ indexname: string; indexdef: string }>(
+      `SELECT indexname, indexdef
+       FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = 'participants'`,
+    );
+    expect(
+      participantIndexes.rows.some(
+        row => row.indexdef.includes("UNIQUE INDEX") && row.indexdef.includes("(list_id, email)"),
+      ),
+    ).toBe(true);
 
     await close();
     expect(client.closed).toBe(true);

@@ -100,4 +100,51 @@ describe("App SSR & hydration invariants", () => {
         ),
       ),
   );
+
+  it.effect(
+    "hydrates unlocked /lists/:id Participant Roster cleanly with zero SsrError invariants",
+    () =>
+      Effect.gen(function* () {
+        const result = yield* ssr(App, Router.props(AppRoute));
+
+        expect(result.html).toContain('aria-busy="true"');
+
+        yield* TestHost.settle;
+        expect(result.document.body.textContent).toContain("SSR Family List");
+        expect(result.document.body.textContent).toContain("Clara Guerreiro");
+        expect(result.document.body.textContent).toContain("clara@example.com");
+        expect(result.document.body.textContent).toContain("1 of 3 Participants added");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          makeAppTestLayer({
+            url: "/lists/list-ssr-unlocked",
+            httpRoutes: {
+              "GET /api/v1/lists/list-ssr-unlocked": () =>
+                jsonResponse({
+                  id: "list-ssr-unlocked",
+                  name: "SSR Family List",
+                  exchangeDate: "2026-12-24",
+                  budget: "$40",
+                  description: null,
+                  status: "draft",
+                  participants: [
+                    {
+                      id: "part-ssr-1",
+                      listId: "list-ssr-unlocked",
+                      name: "Clara Guerreiro",
+                      email: "clara@example.com",
+                      giftHint: "Cozy mittens",
+                      createdAt: "2026-12-20T00:00:00.000Z",
+                      updatedAt: "2026-12-20T00:00:00.000Z",
+                    },
+                  ],
+                  createdAt: "2026-12-20T00:00:00.000Z",
+                  updatedAt: "2026-12-20T00:00:00.000Z",
+                }),
+            },
+          }),
+        ),
+      ),
+  );
 });

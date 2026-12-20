@@ -7,11 +7,14 @@ import { createUnlockRateLimiter } from "@/core/rate-limit";
 import { createListsHandlers } from "./lists.handlers";
 import {
   createListRoute,
+  createParticipantRoute,
   deleteListRoute,
+  deleteParticipantRoute,
   getListRoute,
   lockListRoute,
   unlockListRoute,
   updateListRoute,
+  updateParticipantRoute,
 } from "./lists.routes";
 
 export function createListsModule(deps: ListsModuleDeps) {
@@ -22,7 +25,9 @@ export function createListsModule(deps: ListsModuleDeps) {
   const router = $(
     createRouter()
       .use("/:id/unlock", unlockRateLimiter)
-      .use("/:id", listAccess),
+      .use("/:id", listAccess)
+      .use("/:id/participants", listAccess)
+      .use("/:id/participants/*", listAccess),
   );
 
   return $(
@@ -32,6 +37,9 @@ export function createListsModule(deps: ListsModuleDeps) {
       .openapi(lockListRoute, handlers.lockList)
       .openapi(getListRoute, handlers.getList)
       .openapi(updateListRoute, handlers.updateList)
-      .openapi(deleteListRoute, handlers.deleteList),
+      .openapi(deleteListRoute, handlers.deleteList)
+      .openapi(createParticipantRoute, handlers.createParticipant)
+      .openapi(updateParticipantRoute, handlers.updateParticipant)
+      .openapi(deleteParticipantRoute, handlers.deleteParticipant),
   );
 }

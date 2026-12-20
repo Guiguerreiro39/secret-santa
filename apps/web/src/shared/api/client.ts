@@ -13,6 +13,8 @@ import {
 import {
   type CreateList201,
   type CreateListRequestJson,
+  type CreateParticipant201,
+  type CreateParticipantRequestJson,
   type GetHealth200,
   type GetList200,
   type GetReady200,
@@ -25,6 +27,8 @@ import {
   type UnlockListRequestJson,
   type UpdateList200,
   type UpdateListRequestJson,
+  type UpdateParticipant200,
+  type UpdateParticipantRequestJson,
   type WithOptionalResponse,
 } from "./generated/client.ts";
 import { ApiHttpClient } from "./http-client.ts";
@@ -33,6 +37,17 @@ import { UnauthorizedHandler, type UnauthorizedHandlerShape } from "./unauthoriz
 export const SecretSantaListStatusSchema = Schema.Literals(["draft", "drawn"]);
 export type SecretSantaListStatus = typeof SecretSantaListStatusSchema.Type;
 
+export const ParticipantSchema = Schema.Struct({
+  id: Schema.String,
+  listId: Schema.String,
+  name: Schema.String,
+  email: Schema.String,
+  giftHint: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+});
+export type Participant = typeof ParticipantSchema.Type;
+
 export const SecretSantaListSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -40,6 +55,7 @@ export const SecretSantaListSchema = Schema.Struct({
   budget: Schema.NullOr(Schema.String),
   description: Schema.NullOr(Schema.String),
   status: SecretSantaListStatusSchema,
+  participants: Schema.Array(ParticipantSchema),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -116,6 +132,32 @@ export interface ApiClientShape {
     id: string,
     options?: { readonly config?: Config },
   ) => Effect.Effect<WithOptionalResponse<void, Config>, OpError<"deleteList">>;
+  readonly createParticipant: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options: {
+      readonly payload: typeof CreateParticipantRequestJson.Encoded;
+      readonly config?: Config;
+    },
+  ) => Effect.Effect<
+    WithOptionalResponse<CreateParticipant201, Config>,
+    OpError<"createParticipant">
+  >;
+  readonly updateParticipant: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    participantId: string,
+    options: {
+      readonly payload: typeof UpdateParticipantRequestJson.Encoded;
+      readonly config?: Config;
+    },
+  ) => Effect.Effect<
+    WithOptionalResponse<UpdateParticipant200, Config>,
+    OpError<"updateParticipant">
+  >;
+  readonly deleteParticipant: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    participantId: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<void, Config>, OpError<"deleteParticipant">>;
 }
 
 function makeApiClient(
@@ -159,6 +201,24 @@ function makeApiClient(
       wrapApiEffect(
         raw.deleteList(id, options),
         "DELETE /api/v1/lists/:id",
+        unauthorizedHandler,
+      ) as never,
+    createParticipant: (id, options) =>
+      wrapApiEffect(
+        raw.createParticipant(id, options),
+        "POST /api/v1/lists/:id/participants",
+        unauthorizedHandler,
+      ) as never,
+    updateParticipant: (id, participantId, options) =>
+      wrapApiEffect(
+        raw.updateParticipant(id, participantId, options),
+        "PATCH /api/v1/lists/:id/participants/:participantId",
+        unauthorizedHandler,
+      ) as never,
+    deleteParticipant: (id, participantId, options) =>
+      wrapApiEffect(
+        raw.deleteParticipant(id, participantId, options),
+        "DELETE /api/v1/lists/:id/participants/:participantId",
         unauthorizedHandler,
       ) as never,
   };

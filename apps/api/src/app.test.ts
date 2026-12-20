@@ -135,6 +135,13 @@ describe("createApp global middleware stack", () => {
         update: async () => null,
         delete: async () => false,
       },
+      participantsRepo: {
+        listByListId: async () => [],
+        findByIdInList: async () => null,
+        create: async () => { throw new Error("unused"); },
+        update: async () => null,
+        delete: async () => false,
+      },
       checkDb: () => new Promise(() => {}),
       isShuttingDown: () => false,
       shutdownSignal: ac.signal,
@@ -219,6 +226,13 @@ describe("createApp global middleware stack", () => {
       listsRepo: {
         create: async () => { throw new Error("unused"); },
         findById: async () => null,
+        update: async () => null,
+        delete: async () => false,
+      },
+      participantsRepo: {
+        listByListId: async () => [],
+        findByIdInList: async () => null,
+        create: async () => { throw new Error("unused"); },
         update: async () => null,
         delete: async () => false,
       },

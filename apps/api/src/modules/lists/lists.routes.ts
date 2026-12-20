@@ -4,11 +4,15 @@ import { createErrorResponses } from "@/core/errors";
 import { AUTH_SECURITY } from "@/core/openapi";
 import {
   CreateListBodySchema,
+  CreateParticipantBodySchema,
   ListIdParamSchema,
   LockListResponseSchema,
+  ParticipantIdParamSchema,
+  ParticipantResponseSchema,
   SecretSantaListResponseSchema,
   UnlockListBodySchema,
   UpdateListBodySchema,
+  UpdateParticipantBodySchema,
 } from "./lists.schema";
 
 export const createListRoute = createRoute({
@@ -104,7 +108,7 @@ export const getListRoute = createRoute({
   },
   responses: {
     200: {
-      description: "Unlocked Secret Santa List details",
+      description: "Unlocked Secret Santa List details and Participant roster",
       content: {
         "application/json": {
           schema: SecretSantaListResponseSchema,
@@ -159,6 +163,86 @@ export const deleteListRoute = createRoute({
   responses: {
     204: {
       description: "Secret Santa List permanently deleted",
+    },
+    ...createErrorResponses(401, 404, 422, 429),
+  },
+});
+
+export const createParticipantRoute = createRoute({
+  operationId: "createParticipant",
+  method: "post",
+  path: "/{id}/participants",
+  tags: ["Participants"],
+  summary: "Add a Participant to a Secret Santa List",
+  security: AUTH_SECURITY,
+  request: {
+    params: ListIdParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: CreateParticipantBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Participant added to the Secret Santa List",
+      content: {
+        "application/json": {
+          schema: ParticipantResponseSchema,
+        },
+      },
+    },
+    ...createErrorResponses(400, 401, 404, 409, 422, 429),
+  },
+});
+
+export const updateParticipantRoute = createRoute({
+  operationId: "updateParticipant",
+  method: "patch",
+  path: "/{id}/participants/{participantId}",
+  tags: ["Participants"],
+  summary: "Update a Participant on a Secret Santa List",
+  security: AUTH_SECURITY,
+  request: {
+    params: ParticipantIdParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: UpdateParticipantBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Updated Participant details",
+      content: {
+        "application/json": {
+          schema: ParticipantResponseSchema,
+        },
+      },
+    },
+    ...createErrorResponses(400, 401, 404, 409, 422, 429),
+  },
+});
+
+export const deleteParticipantRoute = createRoute({
+  operationId: "deleteParticipant",
+  method: "delete",
+  path: "/{id}/participants/{participantId}",
+  tags: ["Participants"],
+  summary: "Remove a Participant from a Secret Santa List",
+  security: AUTH_SECURITY,
+  request: {
+    params: ParticipantIdParamSchema,
+  },
+  responses: {
+    204: {
+      description: "Participant removed from the Secret Santa List",
     },
     ...createErrorResponses(401, 404, 422, 429),
   },
