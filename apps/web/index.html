@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700;9..144,800&family=JetBrains+Mono:wght@400;500;600&family=Nunito:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/src/styles/index.css" />
+    <script>
+      (() => {
+        try {
+          const validModes = new Set(["system", "light", "dark"]);
+          const storedMode = localStorage.getItem("theme-mode");
+          const mode = storedMode && validModes.has(storedMode) ? storedMode : "system";
+          const isDark =
+            mode === "dark" ||
+            (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          const root = document.documentElement;
+          root.setAttribute("data-theme", "north-pole");
+          root.classList.toggle("dark", isDark);
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"><!--app-html--></div>
+    <script type="module" src="/src/app/entry-client.ts"></script>
+  </body>
+</html>

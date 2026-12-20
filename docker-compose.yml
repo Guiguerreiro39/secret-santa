@@ -1,0 +1,154 @@
+x-api-env: &api-env
+  NODE_ENV: production
+  PORT: "9999"
+  DATABASE_URL: postgresql://${POSTGRES_USER:-santa}:${POSTGRES_PASSWORD:-santa}@postgres:5432/${POSTGRES_DB:-secret_santa}
+  REDIS_URL: redis://redis:6379
+  # Dev-only default for local Compose; override APP_SECRET and POSTGRES_* outside local dev.
+  APP_SECRET: ${APP_SECRET:-dev-only-compose-secret-santa-key-change-in-prod}
+  APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_FROM: ${SMTP_FROM:-Secret Santa <santa@northpole.local>}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-santa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-santa}
+      POSTGRES_DB: ${POSTGRES_DB:-secret_santa}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U ${POSTGRES_USER:-santa} -d ${POSTGRES_DB:-secret_santa}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --appendonly, yes]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    healthcheck:
+      test: [CMD, /mailpit, readyz]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  migrate:
+    image: secret-santa-api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: [node, dist/src/infra/db/migrate.js]
+    restart: "no"
+    environment:
+      <<: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: secret-santa-api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    ports:
+      - "9999:9999"
+    environment:
+      <<: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    stop_grace_period: 15s
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:9999/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  worker:
+    image: secret-santa-api:local
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: [node, dist/src/worker.js]
+    environment:
+      <<: *api-env
+      WORKER_METRICS_PORT: "9091"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    stop_grace_period: 15s
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:9091/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  web:
+    image: secret-santa-web:local
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      API_INTERNAL_URL: http://api:9999
+      SSR_RENDER_BUDGET_MS: ${SSR_RENDER_BUDGET_MS:-500}
+    depends_on:
+      api:
+        condition: service_healthy
+    stop_grace_period: 15s
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  postgres_data:
+  redis_data:

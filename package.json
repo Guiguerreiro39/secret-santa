@@ -1,0 +1,22 @@
+{
+  "name": "secret-santa",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.19.0",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @secret-santa/api dev",
+    "dev:worker": "pnpm --filter @secret-santa/api dev:worker",
+    "dev:web": "pnpm --filter @secret-santa/web dev",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "lint:fix": "pnpm -r --if-present lint:fix",
+    "test": "pnpm --filter @secret-santa/api test && pnpm --filter @secret-santa/web test",
+    "build": "pnpm --filter @secret-santa/api build && pnpm --filter @secret-santa/web build",
+    "sync:openapi": "pnpm --filter @secret-santa/web sync:openapi:dump",
+    "db:generate": "pnpm --filter @secret-santa/api db:generate",
+    "db:migrate": "pnpm --filter @secret-santa/api db:migrate"
+  }
+}
