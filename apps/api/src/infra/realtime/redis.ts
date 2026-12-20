@@ -2,7 +2,15 @@ import type { Logger } from "pino";
 import type { PubSubPort, RealtimeEvent, RealtimeEventListener } from "@/core/ports/pubsub";
 import type { RedisLifecycleClient } from "@/infra/redis";
 import { EventEmitter } from "node:events";
+import { z } from "zod";
 import { awaitRedisHandshake, quitRedisClient } from "@/infra/redis";
+
+const RealtimeEventEnvelopeSchema = z.object({
+  action: z.enum(["create", "update", "delete"]),
+  data: z.unknown(),
+  timestamp: z.number().optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
+});
 
 export interface RedisPubSubClient extends RedisLifecycleClient {
   options?: {
@@ -58,7 +66,15 @@ export class RedisPubSubAdapter implements PubSubPort {
     const topic = channel.slice(this.channelPrefix.length);
     let parsed: RealtimeEvent;
     try {
-      parsed = JSON.parse(rawMessage) as RealtimeEvent;
+      const validated = RealtimeEventEnvelopeSchema.safeParse(JSON.parse(rawMessage));
+      if (!validated.success) {
+        this.logger.warn(
+          { topic, channel, issues: validated.error.issues },
+          "Discarding invalid Redis pubsub event envelope",
+        );
+        return;
+      }
+      parsed = validated.data as RealtimeEvent;
     }
     catch (err) {
       this.logger.warn({ err, topic, channel }, "Failed to parse Redis pubsub message");

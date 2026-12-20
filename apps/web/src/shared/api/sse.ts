@@ -65,9 +65,8 @@ export type SseStreamItem =
   | { readonly _tag: "FatalError"; readonly error: AnyApiError };
 
 /**
- * Custom WHATWG SSE parser channel wrapping `effect/encoding/Sse.makeParser` (`ADR-0004`).
- * Records server `retry:` hints into `retryMsRef` without failing or disconnecting the stream
- * (avoiding `effect/encoding/Sse.decode()`'s disconnect on `hono-open-api`'s `retry: 3000`).
+ * Custom WHATWG SSE parser channel wrapping `effect/encoding/Sse.makeParser`.
+ * Records server `retry:` hints into `retryMsRef` without failing or disconnecting the stream.
  */
 export const decodeSseEvents = <IE, Done>(
   retryMsRef: Ref.Ref<number | undefined>,

@@ -24,7 +24,6 @@ import {
   cardClass,
   cardContentClass,
   cardDescriptionClass,
-  cardFooterClass,
   cardHeaderClass,
   cardTitleClass,
 } from "#shared/ui/card";
@@ -43,8 +42,6 @@ import { Icon } from "#shared/ui/icon";
 import { inputClass } from "#shared/ui/input";
 import { labelClass } from "#shared/ui/label";
 import { Separator } from "#shared/ui/separator";
-import { Skeleton } from "#shared/ui/skeleton";
-import { Spinner } from "#shared/ui/spinner";
 
 const PreviewFormValidation = Validation.make(
   {
@@ -59,10 +56,10 @@ const PreviewFormValidation = Validation.make(
 
 const HomeMessage = UiSchema.TaggedEnum({
   ChangedListName: { value: Schema.String },
-  ChangedMessage: { value: Schema.String },
+  ChangedHolidayNote: { value: Schema.String },
   ToggledSpoilerShield: { checked: Schema.Boolean },
   SetOpenListDialog: { open: Schema.Boolean },
-  SetResetNoticeOpen: { open: Schema.Boolean },
+  SetPreviewNoticeOpen: { open: Schema.Boolean },
 });
 
 export const HomeRoutePage = Html.component({
@@ -70,7 +67,7 @@ export const HomeRoutePage = Html.component({
   model: Schema.Struct({
     form: PreviewFormValidation.State,
     openListDialog: Schema.Boolean,
-    resetNoticeOpen: Schema.Boolean,
+    previewNoticeOpen: Schema.Boolean,
   }),
   message: HomeMessage,
 }).make({
@@ -81,17 +78,17 @@ export const HomeRoutePage = Html.component({
       spoilerShield: true,
     }),
     openListDialog: false,
-    resetNoticeOpen: false,
+    previewNoticeOpen: false,
   }),
   update: {
     ChangedListName: ($, { value }) =>
       $.evolve({ form: PreviewFormValidation.change("listName", value) }),
-    ChangedMessage: ($, { value }) =>
+    ChangedHolidayNote: ($, { value }) =>
       $.evolve({ form: PreviewFormValidation.change("holidayNote", value) }),
     ToggledSpoilerShield: ($, { checked }) =>
       $.evolve({ form: PreviewFormValidation.change("spoilerShield", checked) }),
     SetOpenListDialog: ($, { open }) => $.evolve({ openListDialog: open }),
-    SetResetNoticeOpen: ($, { open }) => $.evolve({ resetNoticeOpen: open }),
+    SetPreviewNoticeOpen: ($, { open }) => $.evolve({ previewNoticeOpen: open }),
   },
   head: () => [Head.title("Family Secret Santa Workshop")],
   view: (h, model) => {
@@ -162,12 +159,6 @@ export const HomeRoutePage = Html.component({
           h.div.class("space-y-10").children(
             h.section.class("grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-start").children(
               h.div.class("space-y-6 pt-2").children(
-                h.div
-                  .class("flex flex-wrap items-center gap-2")
-                  .children(
-                    Badge(h, { variant: "secondary" }).children("Zero Accounts Required"),
-                    Badge(h, { variant: "tertiary" }).children("Spoiler Shield On"),
-                  ),
                 h.h1
                   .class("font-display text-display-lg text-foreground text-balance tracking-tight")
                   .children("Cozy Family Secret Santa, Without Spoiling the Surprise"),
@@ -175,6 +166,12 @@ export const HomeRoutePage = Html.component({
                   .class("max-w-xl text-body-lg text-on-surface-variant text-pretty")
                   .children(
                     "Spin up a passphrase-protected Secret Santa List in seconds, run a single-cycle draw, email every relative a private gift-unwrapping link, and handle latecomers painlessly.",
+                  ),
+                h.div
+                  .class("flex flex-wrap items-center gap-2")
+                  .children(
+                    Badge(h, { variant: "secondary" }).children("Zero Accounts Required"),
+                    Badge(h, { variant: "tertiary" }).children("Spoiler Shield On"),
                   ),
                 Alert(h, {
                   variant: "info",
@@ -220,7 +217,7 @@ export const HomeRoutePage = Html.component({
                   ),
                 h.div.class(cardContentClass()).children(
                   Form(h, {
-                    onEmit: () => HomeMessage.SetResetNoticeOpen({ open: true }),
+                    onEmit: () => HomeMessage.SetPreviewNoticeOpen({ open: true }),
                     view: (form) =>
                       form.root(h.form.class("space-y-4")).children(
                         TextField(h, {
@@ -239,12 +236,12 @@ export const HomeRoutePage = Html.component({
                           rows: 3,
                           placeholder: "Gifts under $40! Wrap them before Christmas Eve dinner.",
                           field: validated.fields.holidayNote,
-                          onUpdate: (value) => HomeMessage.ChangedMessage({ value }),
+                          onUpdate: (value) => HomeMessage.ChangedHolidayNote({ value }),
                         }),
                         SwitchField(h, {
                           key: "spoiler-shield",
                           label: "Spoiler Shield Preview",
-                          description: "Keep pairings masked by default on the management view.",
+                          description: "Keep Assignments masked by default on the management view.",
                           field: validated.fields.spoilerShield,
                           onToggle: (checked) => HomeMessage.ToggledSpoilerShield({ checked }),
                         }),
@@ -267,25 +264,14 @@ export const HomeRoutePage = Html.component({
                       ),
                   }),
                 ),
-                h.div
-                  .class(cardFooterClass("justify-between border-t border-outline-variant/40 pt-4"))
-                  .children(
-                    h.div
-                      .class("flex items-center gap-2 text-label-md text-on-surface-variant")
-                      .children(
-                        Spinner(h, { className: "size-3.5 text-tertiary" }),
-                        "Santa's workshop theme ready",
-                      ),
-                    Skeleton(h, "h-4 w-20 rounded-full"),
-                  ),
               ),
             ),
             AlertDialog(h, {
               key: "workshop-preview-alert",
-              props: { open: model.resetNoticeOpen },
+              props: { open: model.previewNoticeOpen },
               onEmit: {
-                RequestedOpen: () => HomeMessage.SetResetNoticeOpen({ open: true }),
-                RequestedClose: () => HomeMessage.SetResetNoticeOpen({ open: false }),
+                RequestedOpen: () => HomeMessage.SetPreviewNoticeOpen({ open: true }),
+                RequestedClose: () => HomeMessage.SetPreviewNoticeOpen({ open: false }),
                 Settled: () => undefined,
               },
               view: (dialog) =>

@@ -54,6 +54,7 @@ export interface BullMQQueueAdapterOptions extends QueueLifecycleHooks {
   worker?: boolean;
   concurrency?: number;
   shutdownTimeoutMs?: number;
+  shutdownSignal?: AbortSignal;
 }
 
 export class BullMQQueueAdapter implements QueuePort {
@@ -66,6 +67,7 @@ export class BullMQQueueAdapter implements QueuePort {
   private readonly metrics?: MetricsPort;
   private readonly hooks: QueueLifecycleHooks;
   private readonly shutdownTimeoutMs: number;
+  private readonly shutdownSignal?: AbortSignal;
   private readonly handlers = new Map<string, JobHandler>();
   private readonly schemas = new Map<string, z.ZodType>();
 
@@ -85,6 +87,7 @@ export class BullMQQueueAdapter implements QueuePort {
     this.metrics = options.metrics;
     this.workerConcurrency = options.concurrency ?? DEFAULT_WORKER_CONCURRENCY;
     this.shutdownTimeoutMs = options.shutdownTimeoutMs ?? DEFAULT_WORKER_SHUTDOWN_TIMEOUT_MS;
+    this.shutdownSignal = options.shutdownSignal;
     this.hooks = {
       onJobComplete: options.onJobComplete,
       onJobFailed: options.onJobFailed,
@@ -318,6 +321,7 @@ export class BullMQQueueAdapter implements QueuePort {
           logger: jobLogger,
           traceId: traceCtx.traceId,
           spanId: traceCtx.spanId,
+          ...(this.shutdownSignal ? { signal: this.shutdownSignal } : {}),
         };
 
         await handler(validatedPayload, ctx);

@@ -1,6 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createLogger } from "@/core/logger";
+import {
+  createRateLimiter,
+  RATE_LIMIT_WINDOW_MS,
+  rateLimitByIp,
+  UNLOCK_RATE_LIMIT,
+} from "@/core/rate-limit";
 import { parseEnv } from "@/env";
 import { PromMetricsAdapter } from "@/infra/observability";
 import {
@@ -172,23 +178,38 @@ describe("redis HTTP readiness and rate-limiting integration", () => {
     expect(readyBody.checks.redis.status).toBe("ok");
     expect(typeof readyBody.checks.redis.latencyMs).toBe("number");
 
+    // Mount a rate-limited probe route using the real RedisRateLimiterAdapter + middleware
+    ctx.app.post(
+      "/api/v1/test-unlock",
+      createRateLimiter(
+        { rateLimiter: ctx.container.rateLimiter, env: ctx.container.env },
+        {
+          tier: "unlock",
+          limit: UNLOCK_RATE_LIMIT,
+          windowMs: RATE_LIMIT_WINDOW_MS,
+          keyGenerator: rateLimitByIp(ctx.container.env.TRUST_PROXY),
+        },
+      ),
+      c => c.json({ ok: true }),
+    );
+
     for (let i = 0; i < 10; i++) {
-      const res = await ctx.app.request("/api/auth/sign-in/email", {
+      const res = await ctx.app.request("/api/v1/test-unlock", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: "nobody@example.com", password: "WrongPassword123!" }),
+        body: JSON.stringify({ passphrase: "wrong-passphrase" }),
       });
-      expect(res.status).toBe(401);
+      expect(res.status).toBe(200);
       expect(res.headers.get("RateLimit-Policy")).toBe("10;w=60");
     }
 
-    const limitedRes = await ctx.app.request("/api/auth/sign-in/email", {
+    const limitedRes = await ctx.app.request("/api/v1/test-unlock", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         "X-Request-Id": "req-redis-429",
       },
-      body: JSON.stringify({ email: "nobody@example.com", password: "WrongPassword123!" }),
+      body: JSON.stringify({ passphrase: "wrong-passphrase" }),
     });
     expect(limitedRes.status).toBe(429);
     expect(await limitedRes.json()).toEqual({

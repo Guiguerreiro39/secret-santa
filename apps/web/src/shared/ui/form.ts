@@ -85,7 +85,7 @@ export function applyValidationIssues<Fields extends Validation.Validation.Field
 }
 
 /**
- * Maps any normalized `AnyApiError` (or `AuthCommandError`-like error) onto
+ * Maps any normalized `AnyApiError` (or structured form error) onto
  * `Validation.State` + `FormErrorBanner` state.
  */
 export function applyApiFormError<Fields extends Validation.Validation.Fields>(

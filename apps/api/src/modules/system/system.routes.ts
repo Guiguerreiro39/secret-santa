@@ -13,7 +13,7 @@ export const rootRoute = createRoute({
   tags: ["System"],
   responses: {
     200: {
-      description: "Starter metadata",
+      description: "Service metadata",
       content: {
         "application/json": {
           schema: RootResponseSchema,

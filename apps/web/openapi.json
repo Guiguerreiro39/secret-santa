@@ -6,10 +6,6 @@
   },
   "components": {
     "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "scheme": "bearer"
-      },
       "cookieAuth": {
         "type": "apiKey",
         "in": "cookie",
@@ -27,7 +23,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Starter metadata",
+            "description": "Service metadata",
             "content": {
               "application/json": {
                 "schema": {

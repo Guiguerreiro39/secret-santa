@@ -6,7 +6,7 @@ export function textareaClass(className?: string): string {
     "flex min-h-24 w-full rounded-xl border border-input bg-surface-container-lowest px-3.5 py-2.5 text-sm text-foreground shadow-(--inset-shadow-input)",
     "placeholder:text-on-surface-variant/75",
     "transition-[border-color,box-shadow,background-color] duration-150 motion-reduce:transition-none",
-    "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25",
+    "focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/35",
     "data-invalid:border-destructive data-invalid:focus-visible:border-destructive data-invalid:focus-visible:ring-destructive/25",
     "disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50",
     className,

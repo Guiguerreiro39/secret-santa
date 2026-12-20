@@ -25,7 +25,7 @@ import {
   UnsupportedMediaTypeError,
   ValidationError,
 } from "#shared/api/errors";
-import { HonoOpenApiClientError } from "#shared/api/generated/client";
+import { SecretSantaApiClientError } from "#shared/api/generated/client";
 
 describe("shared/api/errors", () => {
   describe("status-specific Schema.TaggedError taxonomy and ErrorReporter annotations", () => {
@@ -185,7 +185,7 @@ describe("shared/api/errors", () => {
   });
 
   describe("normalizeClientFailure and normalizeHttpResponseError", () => {
-    it.effect("normalizes HonoOpenApiClientError using response status and payload", () =>
+    it.effect("normalizes SecretSantaApiClientError using response status and payload", () =>
       Effect.gen(function* () {
         const request = HttpClientRequest.get("/api/v1/lists/1").pipe(
           HttpClientRequest.setHeader("x-request-id", "req-outbound-openapigen"),
@@ -197,7 +197,7 @@ describe("shared/api/errors", () => {
             headers: { "x-request-id": "req-resp-403" },
           }),
         );
-        const clientError = HonoOpenApiClientError(
+        const clientError = SecretSantaApiClientError(
           "GetList403",
           {
             error: {

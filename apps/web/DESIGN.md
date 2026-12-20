@@ -3,7 +3,7 @@
 **Product:** Secret Santa — Family Gift Exchange Web Application
 **Theme Key:** `north-pole` (`data-theme="north-pole"`)
 **Modes:** **Snowy Morning** (Light, default) & **Christmas Eve Hearth** (Dark, `.dark`)
-**Token Source of Truth:** [`src/styles/theme.css`](./src/styles/theme.css) (100% OKLCH, zero `#hex` literals)
+**Token Source of Truth:** `apps/web/src/styles/theme.css` (100% OKLCH, zero `#hex` literals)
 
 ---
 
@@ -19,7 +19,7 @@
 
 ## 2. Color Palette & Roles (100% OKLCH)
 
-Every foreground/background pair across **both** modes is mechanically verified by [`src/shared/ui/theme-hygiene.test.ts`](./src/shared/ui/theme-hygiene.test.ts) to meet **WCAG 2.1 AA (`>= 4.5:1`)** with zero exceptions.
+Every foreground/background pair across **both** modes is mechanically verified by `apps/web/src/shared/ui/theme-hygiene.test.ts` to meet **WCAG 2.1 AA (`>= 4.5:1`)** with zero exceptions.
 
 ### 2.1 Snowy Morning (Light Mode — `:root, [data-theme="north-pole"]`)
 
@@ -35,8 +35,9 @@ Every foreground/background pair across **both** modes is mechanically verified 
 | `--surface-container-highest` | Winter Stone | `oklch(0.904 0.018 76)` | Inactive switch tracks, pressed neutral fills |
 | `--foreground`, `--on-surface` | Deep Pine Ink | `oklch(0.215 0.024 162)` | Primary headings and body copy |
 | `--on-surface-variant` | Cedar Slate | `oklch(0.415 0.026 158)` | Secondary labels, helper text, metadata |
-| `--inverse-surface` | Hearth Night Pine | `oklch(0.235 0.028 164)` | Tooltips, inverted snackbars, modal scrims |
+| `--inverse-surface` | Hearth Night Pine | `oklch(0.235 0.028 164)` | Tooltips & inverted snackbars |
 | `--inverse-on-surface` | Frost Cream | `oklch(0.965 0.01 82)` | Copy on inverted surfaces |
+| `--scrim` | Pine Twilight Scrim | `oklch(0.165 0.024 162)` | Modal, dialog, and sheet backdrop overlay (`bg-scrim/50`) |
 | `--primary` | Holly-Berry Crimson | `oklch(0.465 0.195 22)` | Primary CTA buttons, active focus rings, gift ribbon |
 | `--primary-foreground` | Snow White | `oklch(0.995 0.004 80)` | Text/icons on `--primary` |
 | `--primary-container` | Soft Ribbon Blush | `oklch(0.935 0.036 22)` | Tinted holiday highlights, active mobile nav |
@@ -76,6 +77,7 @@ Every foreground/background pair across **both** modes is mechanically verified 
 | `--on-surface-variant` | Frosted Pine Sage | `oklch(0.808 0.026 146)` | Secondary labels, helper copy, metadata |
 | `--inverse-surface` | Snowy Cream | `oklch(0.945 0.014 82)` | Inverted tooltips & callouts |
 | `--inverse-on-surface` | Deep Pine Ink | `oklch(0.215 0.024 162)` | Text on inverted surfaces |
+| `--scrim` | Midnight Pine Scrim | `oklch(0.085 0.02 164)` | Modal, dialog, and sheet backdrop overlay (`bg-scrim/50`) |
 | `--primary` | Glowing Cranberry | `oklch(0.735 0.162 20)` | Primary CTA buttons, focus rings, gift ribbon |
 | `--primary-foreground` | Deep Hearth Wine | `oklch(0.175 0.045 20)` | Crisp dark ink on luminous `--primary` |
 | `--primary-container` | Mulled Cranberry | `oklch(0.365 0.132 20)` | Holiday highlight badges & active mobile nav |
@@ -103,7 +105,7 @@ Every foreground/background pair across **both** modes is mechanically verified 
 
 ## 3. Typography Rules
 
-Loaded via Google Fonts in [`index.html`](./index.html) and mapped through `@theme inline`:
+Loaded via Google Fonts in `apps/web/index.html` and mapped through `@theme inline`:
 
 | Role | Font Family | Weights | Usage & Character |
 | :--- | :--- | :--- | :--- |
@@ -180,6 +182,6 @@ All four illustrations are authored as crisp, geometric vector SVG components st
 
 - **Buttons:** Tactile `rounded-xl` pills with `interactive-tactile` elevation. Primary actions use Holly-Berry Crimson (`--primary`); festive positive actions (Draw & Send Emails) can pair with `--secondary` or `--primary`; destructive confirmations (Delete List, Reset to Draft) use `--destructive` inside an `AlertDialog`.
 - **Cards & Containers:** `rounded-2xl` Pure Snow Paper (`--card`) with subtle `border-outline-variant/50` and diffused `--shadow-tactile`. Never nest shadowed cards inside shadowed cards—use flat tinted `--surface-container-low` wells for inner callouts.
-- **Spoiler Shield:** Default masked pairing rows render frosted `--surface-container` pills with a pine eye-off icon (`lucide` `EyeOff`) and explicit per-row "Peek" or global "Reveal All Assignments" `Switch` control.
+- **Spoiler Shield:** Default masked Assignment rows render frosted `--surface-container` pills with a pine eye-off icon (`lucide` `EyeOff`) and explicit per-row "Peek" or global "Reveal All Assignments" `Switch` control.
 - **Forms & Validation:** Every input pairs an explicit `<label>`, `rounded-xl` border, high-contrast focus ring (`ring-3 ring-ring/35`), and inline accessible validation feedback (`aria-invalid`, `role="alert"`).
 - **Standalone Reveal Layout (`/reveal/:token`):** Distraction-free centered single-column holiday card (max-width `34rem`) with only the app mark and Theme Switcher in a minimal header—no organizer chrome, no login links, and `X-Robots-Tag: noindex, nofollow`.

@@ -212,7 +212,7 @@ describe("shared/observability Tier-2 browser adapters (Sentry & Datadog)", () =
         VITE_DD_APPLICATION_ID: "dd-app-123",
         VITE_DD_CLIENT_TOKEN: "pub_dd_token_123",
         VITE_DD_SITE: "datadoghq.eu",
-        VITE_DD_SERVICE: "effect-ui-open-api-web",
+        VITE_DD_SERVICE: "secret-santa-web",
         VITE_DD_SESSION_SAMPLE_RATE: "80",
         VITE_DD_REPLAY_SAMPLE_RATE: "25",
       }).pipe(Layer.orDie);
@@ -236,7 +236,7 @@ describe("shared/observability Tier-2 browser adapters (Sentry & Datadog)", () =
           applicationId: "dd-app-123",
           clientToken: "pub_dd_token_123",
           site: "datadoghq.eu",
-          service: "effect-ui-open-api-web",
+          service: "secret-santa-web",
           version: "3.0.1",
           sessionSampleRate: 80,
           sessionReplaySampleRate: 25,
@@ -248,7 +248,7 @@ describe("shared/observability Tier-2 browser adapters (Sentry & Datadog)", () =
         expect(logsInitCalls[0]).toMatchObject({
           clientToken: "pub_dd_token_123",
           site: "datadoghq.eu",
-          service: "effect-ui-open-api-web",
+          service: "secret-santa-web",
           version: "3.0.1",
         });
 

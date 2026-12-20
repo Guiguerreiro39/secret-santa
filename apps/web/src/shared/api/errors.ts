@@ -4,7 +4,7 @@ import * as ErrorReporter from "effect/ErrorReporter";
 import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Schema from "effect/Schema";
-import type { HonoOpenApiClientError } from "./generated/client.ts";
+import type { SecretSantaApiClientError } from "./generated/client.ts";
 
 export const ApiErrorDetailIssueSchema = Schema.Struct({
   code: Schema.optional(Schema.String),
@@ -212,7 +212,7 @@ export type InfrastructureApiError =
   | UnknownError;
 
 export type MapOpenApiError<E> =
-  E extends HonoOpenApiClientError<infer Tag, unknown>
+  E extends SecretSantaApiClientError<infer Tag, unknown>
     ? OpenApiTagToDomainError<Tag>
     : E extends Schema.SchemaError
       ? SchemaDecodeError

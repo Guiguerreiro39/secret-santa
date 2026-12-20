@@ -11,7 +11,7 @@ export function alertDialogPortalClass(className?: string): string {
 
 export function alertDialogBackdropClass(className?: string): string {
   return cn(
-    "fixed inset-0 bg-inverse-surface/45 backdrop-blur-xs",
+    "fixed inset-0 bg-scrim/50 backdrop-blur-xs",
     "transition-[opacity] duration-150 motion-reduce:transition-none",
     "data-starting-style:opacity-0 data-ending-style:opacity-0",
     className,

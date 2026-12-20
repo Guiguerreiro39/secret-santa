@@ -13,15 +13,15 @@ import {
   type GetHealth200,
   type GetReady200,
   type GetRoot200,
-  type HonoOpenApiClient,
   make as makeGeneratedClient,
   type OperationConfig,
+  type SecretSantaApiClient,
   type WithOptionalResponse,
 } from "./generated/client.ts";
 import { ApiHttpClient } from "./http-client.ts";
 import { UnauthorizedHandler, type UnauthorizedHandlerShape } from "./unauthorized-handler.ts";
 
-type RawClient = HonoOpenApiClient;
+type RawClient = SecretSantaApiClient;
 
 type OpError<K extends Exclude<keyof RawClient, "httpClient">> = MapOpenApiError<
   Effect.Error<ReturnType<RawClient[K]>>

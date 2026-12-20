@@ -1,9 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-const SERVER_TEST_FILES = [
-  "src/app/server.contract.test.ts",
-  "src/test/verify-harness.server.test.ts",
-];
+const SERVER_TEST_FILES = ["src/app/server.contract.test.ts"];
 
 export default defineConfig({
   test: {

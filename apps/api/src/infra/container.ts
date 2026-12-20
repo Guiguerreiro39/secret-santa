@@ -100,11 +100,13 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
         worker: workerEnabled,
         concurrency: env.WORKER_CONCURRENCY,
         shutdownTimeoutMs: env.WORKER_SHUTDOWN_TIMEOUT_MS,
+        shutdownSignal: shutdownController.signal,
       })
     : new MemoryQueueAdapter({
         mode: env.NODE_ENV === "development" ? "auto" : "buffered",
         logger,
         metrics,
+        shutdownSignal: shutdownController.signal,
       });
 
   const pubsub: PubSubPort = redisHandle

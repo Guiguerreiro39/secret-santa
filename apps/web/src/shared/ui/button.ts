@@ -9,7 +9,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground font-bold interactive-tactile hover:bg-primary-container",
+          "bg-primary text-primary-foreground font-bold interactive-tactile hover:bg-primary/90",
         secondary:
           "bg-secondary-container text-on-secondary-container hover:bg-secondary-container/80",
         outline:

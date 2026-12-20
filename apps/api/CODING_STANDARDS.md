@@ -1,6 +1,6 @@
 # Coding Standards
 
-Human-judgement backend engineering standards for `hono-open-api`.
+Human-judgement backend engineering standards for `@secret-santa/api`.
 
 Automated tooling (`tsc`, `eslint`, Vitest, Drizzle migration drift checks) enforces syntax, formatting, types, and layer imports. This checklist covers the invariants that linters cannot mechanically verify—apply it during `code-review`, PR review, and adversarial `/interrogate` audits.
 
@@ -16,23 +16,23 @@ Any JSON serialized across process boundaries or stored durably—database JSON/
 
 Unbounded fan-out and ignored cancellation signals cause memory spikes, pool exhaustion, and state mutations after a client disconnects or the process begins draining.
 
-- **Cap fan-out explicitly**: never run unbounded `Promise.all(items.map(...))` over database rows, storage keys, or user-supplied arrays. Enforce explicit page/batch limits and bounded concurrency when iterating external I/O (`StoragePort`, HTTP calls, queue batches).
+- **Cap fan-out explicitly**: never run unbounded `Promise.all(items.map(...))` over database rows, email recipients, or user-supplied arrays. Enforce explicit page/batch limits and bounded concurrency when iterating external I/O (SMTP/email calls, HTTP calls, queue batches).
 - **Propagate cancellation signals**: pass `AbortSignal` (request abort signals and `PlatformDeps.shutdownSignal`) into long-running I/O, SSE streams, polling loops, and background jobs. Bail out before starting irreversible side effects if `signal.aborted` is already true.
 - **Release handles in `finally`**: every timer, `PubSubPort` subscription, stream reader, and abort listener must be unregistered in a `finally` block so aborted requests, timeouts, and `Container.close()` drains never leak resources.
 
 ## 3. Quota, rate-limit, and lock reservation symmetry
 
-Every pre-allocated resource—storage upload reservations (`pending` file rows), rate-limit tokens, concurrency leases, or distributed locks—must have a symmetric release or reconciliation path on every failure mode.
+Every pre-allocated resource—rate-limit tokens, concurrency leases, or distributed locks—must have a symmetric release or reconciliation path on every failure mode.
 
 - **Paired acquire and release**: whenever a workflow reserves a slot, lock, or pending record before performing I/O, release or mark it failed in `catch`/`finally` if the subsequent step throws, times out, or is aborted.
 - **Atomic check-and-reserve**: never rely on non-atomic "count then insert" or "read then set" sequences under concurrency. Enforce uniqueness and caps with database constraints/transactions or atomic `Adapter` operations.
-- **Crash-recovery reconciliation**: locks and pending reservations must carry bounded TTLs or expiration timestamps paired with a scheduled sweeper job (such as expired pending file cleanup) so a hard process crash (`SIGKILL` / OOM) cannot leak capacity permanently.
+- **Crash-recovery reconciliation**: locks and pending reservations must carry bounded TTLs or expiration timestamps paired with a reconciliation path so a hard process crash (`SIGKILL` / OOM) cannot leak capacity permanently.
 
 ## 4. Optimistic run-identity predicates on async DB jobs
 
 Background jobs, retries, and webhooks execute out of order and may overlap across workers after timeouts or transient network failures.
 
-- **Never overwrite blindly by primary key**: after performing async I/O (storage uploads, external API calls, multi-step job work), do not run an unconditional `UPDATE ... WHERE id = $1`.
+- **Never overwrite blindly by primary key**: after performing async I/O (SMTP/email delivery, external API calls, multi-step job work), do not run an unconditional `UPDATE ... WHERE id = $1`.
 - **Guard state transitions with optimistic predicates**: include the expected state, lease/run identity, or version timestamp in the `WHERE` clause (for example, `WHERE id = $1 AND status = 'pending'` or `WHERE id = $1 AND run_id = $2`) and inspect `.returning({ id })`.
 - **Treat zero updated rows as superseded**: if the conditional update affects zero rows, stop immediately and skip downstream side effects (`PubSubPort` broadcasts, follow-up jobs, external notifications) rather than clobbering newer state written by a winning run.
 

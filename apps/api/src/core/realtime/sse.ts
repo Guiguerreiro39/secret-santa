@@ -183,9 +183,8 @@ async function openManagedSseStream<T>(setup: ManagedStreamSetup<T>): Promise<Re
   const requestId = getRequestId(c);
   const resolvedLogger = logger ?? c.get("logger");
 
-  metrics?.incSseConnection();
-
   return streamSSE(c, async (stream) => {
+    metrics?.incSseConnection();
     let closed = false;
     let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
     let resolveClosed!: () => void;

@@ -51,6 +51,7 @@ export interface MemoryQueueAdapterOptions extends QueueLifecycleHooks {
   mode?: MemoryQueueMode;
   logger: Logger;
   metrics?: MetricsPort;
+  shutdownSignal?: AbortSignal;
 }
 
 export class MemoryQueueAdapter implements QueuePort {
@@ -59,6 +60,7 @@ export class MemoryQueueAdapter implements QueuePort {
   private readonly logger: Logger;
   private readonly metrics?: MetricsPort;
   private readonly hooks: QueueLifecycleHooks;
+  private readonly shutdownSignal?: AbortSignal;
   private readonly handlers = new Map<string, JobHandler>();
   private readonly schemas = new Map<string, z.ZodType>();
   private readonly jobs: MemoryQueueJobRecord[] = [];
@@ -73,6 +75,7 @@ export class MemoryQueueAdapter implements QueuePort {
     this.mode = options.mode ?? "buffered";
     this.logger = options.logger;
     this.metrics = options.metrics;
+    this.shutdownSignal = options.shutdownSignal;
     this.hooks = {
       onJobComplete: options.onJobComplete,
       onJobFailed: options.onJobFailed,
@@ -242,6 +245,7 @@ export class MemoryQueueAdapter implements QueuePort {
             logger: jobLogger,
             traceId: traceCtx.traceId,
             spanId: traceCtx.spanId,
+            ...(this.shutdownSignal ? { signal: this.shutdownSignal } : {}),
           };
 
           await handler(validatedPayload, ctx);

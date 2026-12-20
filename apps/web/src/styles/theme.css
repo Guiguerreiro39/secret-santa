@@ -43,6 +43,7 @@
   --on-surface-variant: oklch(0.415 0.026 158);
   --inverse-surface: oklch(0.235 0.028 164);
   --inverse-on-surface: oklch(0.965 0.01 82);
+  --scrim: oklch(0.165 0.024 162);
 
   /* --- Card & Popover Aliases --- */
   --card: var(--surface-container-lowest);
@@ -164,6 +165,7 @@
   --on-surface-variant: oklch(0.808 0.026 146);
   --inverse-surface: oklch(0.945 0.014 82);
   --inverse-on-surface: oklch(0.215 0.024 162);
+  --scrim: oklch(0.085 0.02 164);
 
   --card: var(--surface-container-low);
   --card-foreground: var(--on-surface);
@@ -335,6 +337,7 @@
   --color-on-surface-variant: var(--on-surface-variant);
   --color-inverse-surface: var(--inverse-surface);
   --color-inverse-on-surface: var(--inverse-on-surface);
+  --color-scrim: var(--scrim);
   --color-outline: var(--outline);
   --color-outline-variant: var(--outline-variant);
   --color-border: var(--border);
@@ -374,13 +377,13 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* --- Radius Scale --- */
+  /* --- Radius Scale (--radius = 0.75rem = 12px) --- */
   --radius-xs: calc(var(--radius) - 8px);
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-lg: calc(var(--radius) - 2px);
+  --radius-xl: var(--radius);
+  --radius-2xl: calc(var(--radius) + 4px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 20px);
 
@@ -454,12 +457,12 @@
     opacity: 1;
   }
   65% {
-    transform: translate3d(-12px, -46px, 0) rotate(-15deg);
+    transform: translate3d(-10px, -44px, 0) rotate(-14deg);
     opacity: 1;
   }
   100% {
-    transform: translate3d(-18px, -38px, 0) rotate(-12deg);
-    opacity: 0.92;
+    transform: translate3d(-14px, -38px, 0) rotate(-12deg);
+    opacity: 0.94;
   }
 }
 
@@ -471,6 +474,15 @@
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gift-reveal-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
   }
 }
 
@@ -531,17 +543,18 @@
 }
 
 @utility animate-gift-lid-pop {
-  animation: gift-lid-pop 600ms var(--ease-spring) both;
+  animation: gift-lid-pop 600ms var(--ease-spring) 550ms both;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+    transform: translate3d(-14px, -38px, 0) rotate(-12deg);
   }
 }
 
 @utility animate-gift-reveal {
-  animation: gift-reveal-bloom var(--motion-slow) var(--ease-storybook) both;
+  animation: gift-reveal-bloom 650ms var(--ease-storybook) 1150ms both;
 
   @media (prefers-reduced-motion: reduce) {
-    animation: none;
+    animation: gift-reveal-fade var(--motion-fast) ease-out both;
   }
 }

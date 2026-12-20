@@ -52,7 +52,7 @@ export const make = <E, R>(
   options: {
     readonly transformClient?: ((client: HttpClient.HttpClient.With<E, R>) => Effect.Effect<HttpClient.HttpClient.With<E, R>>) | undefined
   } = {}
-): HonoOpenApiClient<E, R> => {
+): SecretSantaApiClient<E, R> => {
   const unexpectedStatus = (response: HttpClientResponse.HttpClientResponse) =>
     Effect.flatMap(
       Effect.orElseSucceed(response.json, () => "Unexpected status code"),
@@ -92,23 +92,23 @@ export const make = <E, R>(
     (response: HttpClientResponse.HttpClientResponse) =>
       Effect.flatMap(
         HttpClientResponse.schemaBodyJson(schema)(response),
-        (cause) => Effect.fail(HonoOpenApiClientError(tag, cause, response)),
+        (cause) => Effect.fail(SecretSantaApiClientError(tag, cause, response)),
       )
   return {
     httpClient,
-    "getRoot": (options: Parameters<HonoOpenApiClient["getRoot"]>[0]) => HttpClientRequest.get("/").pipe(
+    "getRoot": (options: Parameters<SecretSantaApiClient["getRoot"]>[0]) => HttpClientRequest.get("/").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetRoot200),
       orElse: unexpectedStatus
     }))
     ),
-    "getHealth": (options: Parameters<HonoOpenApiClient["getHealth"]>[0]) => HttpClientRequest.get("/health").pipe(
+    "getHealth": (options: Parameters<SecretSantaApiClient["getHealth"]>[0]) => HttpClientRequest.get("/health").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetHealth200),
       orElse: unexpectedStatus
     }))
     ),
-    "getReady": (options: Parameters<HonoOpenApiClient["getReady"]>[0]) => HttpClientRequest.get("/ready").pipe(
+    "getReady": (options: Parameters<SecretSantaApiClient["getReady"]>[0]) => HttpClientRequest.get("/ready").pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetReady200),
       "503": decodeError("GetReady503", GetReady503),
@@ -118,7 +118,7 @@ export const make = <E, R>(
   }
 }
 
-export interface HonoOpenApiClient<E = HttpClientError.HttpClientError, R = never> {
+export interface SecretSantaApiClient<E = HttpClientError.HttpClientError, R = never> {
   readonly httpClient: HttpClient.HttpClient.With<E, R>
   readonly "getRoot": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetRoot200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
@@ -129,31 +129,31 @@ export interface HonoOpenApiClient<E = HttpClientError.HttpClientError, R = neve
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetHealth200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   readonly "getReady": {
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetReady200, Config>, E | HttpClientError.HttpClientError | SchemaError | HonoOpenApiClientError<"GetReady503", GetReady503>, R>;
-    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetReady200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | HonoOpenApiClientError<"GetReady503", GetReady503>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetReady200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetReady503", GetReady503>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetReady200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetReady503", GetReady503>, R>;
   }
 }
 
-export interface HonoOpenApiClientError<Tag extends string, E> {
+export interface SecretSantaApiClientError<Tag extends string, E> {
   readonly _tag: Tag
   readonly request: HttpClientRequest.HttpClientRequest
   readonly response: HttpClientResponse.HttpClientResponse
   readonly cause: E
 }
 
-class HonoOpenApiClientErrorImpl extends Data.Error<{
+class SecretSantaApiClientErrorImpl extends Data.Error<{
   _tag: string
   cause: any
   request: HttpClientRequest.HttpClientRequest
   response: HttpClientResponse.HttpClientResponse
 }> {}
 
-export const HonoOpenApiClientError = <Tag extends string, E>(
+export const SecretSantaApiClientError = <Tag extends string, E>(
   tag: Tag,
   cause: E,
   response: HttpClientResponse.HttpClientResponse,
-): HonoOpenApiClientError<Tag, E> =>
-  new HonoOpenApiClientErrorImpl({
+): SecretSantaApiClientError<Tag, E> =>
+  new SecretSantaApiClientErrorImpl({
     _tag: tag,
     cause,
     response,
