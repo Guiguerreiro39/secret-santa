@@ -4,7 +4,7 @@ import type {
   ParticipantsRepositoryPort,
 } from "@/core/ports/participants-repository";
 
-import { NotFoundError } from "@/core/errors";
+import { ConflictError, NotFoundError } from "@/core/errors";
 
 export interface AddParticipantDraftInput {
   name: string;
@@ -22,7 +22,7 @@ export function normalizeParticipantEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-export function normalizeOptionalParticipantHint(
+export function normalizeOptionalText(
   value: string | null | undefined,
 ): string | null | undefined {
   if (value === undefined) {
@@ -35,10 +35,20 @@ export function normalizeOptionalParticipantHint(
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function assertDraftList(list: SecretSantaListRecord): void {
+  if (list.status !== "draft") {
+    throw new ConflictError(
+      "Participant roster changes on a Drawn Secret Santa List are not supported yet.",
+      { code: "LIST_ALREADY_DRAWN" },
+    );
+  }
+}
+
 /**
  * Domain service seam for participant mutations on a Secret Santa List.
- * Draft CRUD lives here today; T6 (Cycle Splice, Cycle Collapse, drawn email edit)
- * branches cleanly on `list.status === "drawn"` without changing route/handler contracts.
+ * Draft CRUD fails closed when `list.status !== "draft"`; T6 (Cycle Splice,
+ * Cycle Collapse, drawn email edit) replaces the non-draft branch cleanly
+ * without changing route or handler contracts.
  */
 export function createParticipantsService(participantsRepo: ParticipantsRepositoryPort) {
   return {
@@ -49,11 +59,12 @@ export function createParticipantsService(participantsRepo: ParticipantsReposito
       list: SecretSantaListRecord,
       input: AddParticipantDraftInput,
     ): Promise<ParticipantRecord> => {
+      assertDraftList(list);
       return participantsRepo.create({
         listId: list.id,
         name: input.name.trim(),
         email: normalizeParticipantEmail(input.email),
-        giftHint: normalizeOptionalParticipantHint(input.giftHint) ?? null,
+        giftHint: normalizeOptionalText(input.giftHint) ?? null,
       });
     },
 
@@ -62,11 +73,12 @@ export function createParticipantsService(participantsRepo: ParticipantsReposito
       participantId: string,
       input: UpdateParticipantDraftInput,
     ): Promise<ParticipantRecord> => {
+      assertDraftList(list);
       const updated = await participantsRepo.update(list.id, participantId, {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.email !== undefined ? { email: normalizeParticipantEmail(input.email) } : {}),
         ...(input.giftHint !== undefined
-          ? { giftHint: normalizeOptionalParticipantHint(input.giftHint) ?? null }
+          ? { giftHint: normalizeOptionalText(input.giftHint) ?? null }
           : {}),
       });
 
@@ -81,6 +93,7 @@ export function createParticipantsService(participantsRepo: ParticipantsReposito
       list: SecretSantaListRecord,
       participantId: string,
     ): Promise<void> => {
+      assertDraftList(list);
       const deleted = await participantsRepo.delete(list.id, participantId);
       if (!deleted) {
         throw new NotFoundError("Participant not found on this Secret Santa List");

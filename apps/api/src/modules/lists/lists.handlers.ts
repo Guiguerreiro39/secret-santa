@@ -27,7 +27,7 @@ import {
   setOrganizerSessionCookie,
 } from "@/core/auth";
 import { NotFoundError, UnauthorizedError } from "@/core/errors";
-import { createParticipantsService } from "./participants.service";
+import { createParticipantsService, normalizeOptionalText } from "./participants.service";
 
 export interface ListsModuleDeps {
   env: Pick<Env, "NODE_ENV" | "RATE_LIMIT_ENABLED" | "TRUST_PROXY">;
@@ -35,17 +35,6 @@ export interface ListsModuleDeps {
   listsRepo: ListsRepositoryPort;
   participantsRepo: ParticipantsRepositoryPort;
   rateLimiter: RateLimiterPort;
-}
-
-function normalizeOptionalText(value: string | null | undefined): string | null | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (value === null) {
-    return null;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 function toPublicParticipant(record: ParticipantRecord): ParticipantResponse {

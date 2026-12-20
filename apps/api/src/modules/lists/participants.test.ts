@@ -94,7 +94,7 @@ describe("participants routes (/api/v1/lists/:id/participants)", () => {
       }),
     });
     expect(addSecond.status).toBe(201);
-    const mateus = await addSecond.json() as { id: string; giftHint: string | null };
+    const mateus = await addSecond.json() as { id: string; giftHint: string | null; createdAt: string };
     expect(mateus.giftHint).toBeNull();
 
     // Add third participant omitting giftHint
@@ -110,7 +110,7 @@ describe("participants routes (/api/v1/lists/:id/participants)", () => {
       }),
     });
     expect(addThird.status).toBe(201);
-    const sofia = await addThird.json() as { id: string; email: string; giftHint: string | null };
+    const sofia = await addThird.json() as { id: string; email: string; giftHint: string | null; createdAt: string };
     expect(sofia.email).toBe("sofia@example.com");
     expect(sofia.giftHint).toBeNull();
 
@@ -124,11 +124,14 @@ describe("participants routes (/api/v1/lists/:id/participants)", () => {
       throw new Error(`Expected 200, got ${getRes.status}`);
     }
     const fetchedList = await getRes.json();
-    expect(fetchedList.participants.map(p => p.email)).toEqual([
-      "clara.santa@example.com",
-      "mateus@example.com",
-      "sofia@example.com",
-    ]);
+    const expectedOrder = [
+      { id: clara.id, email: clara.email, createdAt: clara.createdAt },
+      { id: mateus.id, email: "mateus@example.com", createdAt: mateus.createdAt },
+      { id: sofia.id, email: sofia.email, createdAt: sofia.createdAt },
+    ].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    expect(fetchedList.participants.map(p => p.email)).toEqual(
+      expectedOrder.map(p => p.email),
+    );
 
     // Unlock and PATCH list details also preserve participants array
     const unlockRes = await ctx.app.request(`/api/v1/lists/${list.id}/unlock`, {
@@ -194,7 +197,90 @@ describe("participants routes (/api/v1/lists/:id/participants)", () => {
       headers: { Cookie: cookieHeader },
     });
     const listAfterDelete = await afterDelete.json() as { participants: Array<{ id: string }> };
-    expect(listAfterDelete.participants.map(p => p.id)).toEqual([clara.id, sofia.id]);
+    const remainingIds = expectedOrder
+      .filter(p => p.id !== mateus.id)
+      .map(p => p.id);
+    expect(listAfterDelete.participants.map(p => p.id)).toEqual(remainingIds);
+  });
+
+  it("orders participants deterministically by (createdAt ASC, id ASC) even when timestamps tie, and fails closed on Drawn lists", async () => {
+    const ctx = await createTestApp();
+    cleanups.push(ctx.cleanup);
+
+    const { list, cookieHeader } = await createUnlockedList(
+      ctx.app,
+      "Deterministic Tie List",
+      "tie-breaker-passphrase",
+    );
+
+    // Insert 3 rows with identical created_at timestamps in reverse ID order to test the id tie-breaker
+    const fixedTs = "2026-12-20T12:00:00.000Z";
+    await ctx.container.client.query(
+      `INSERT INTO participants (id, list_id, name, email, gift_hint, created_at, updated_at)
+       VALUES
+         ('00000000-0000-4000-8000-000000000003', $1, 'Third', 'third@example.com', NULL, $2, $2),
+         ('00000000-0000-4000-8000-000000000001', $1, 'First', 'first@example.com', NULL, $2, $2),
+         ('00000000-0000-4000-8000-000000000002', $1, 'Second', 'second@example.com', NULL, $2, $2)`,
+      [list.id, fixedTs],
+    );
+
+    const getRes = await ctx.app.request(`/api/v1/lists/${list.id}`, {
+      headers: { Cookie: cookieHeader },
+    });
+    expect(getRes.status).toBe(200);
+    const fetched = await getRes.json() as { participants: Array<{ id: string }> };
+    expect(fetched.participants.map(p => p.id)).toEqual([
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+      "00000000-0000-4000-8000-000000000003",
+    ]);
+
+    // Transition list to 'drawn' directly to verify Draft-only service seam fails closed with 409
+    await ctx.container.client.query(
+      "UPDATE secret_santa_lists SET status = 'drawn' WHERE id = $1",
+      [list.id],
+    );
+
+    const drawnPost = await ctx.app.request(`/api/v1/lists/${list.id}/participants`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Cookie": cookieHeader,
+      },
+      body: JSON.stringify({ name: "Latecomer", email: "late@example.com" }),
+    });
+    expect(drawnPost.status).toBe(409);
+    expect(await drawnPost.json()).toMatchObject({
+      error: { code: "LIST_ALREADY_DRAWN" },
+    });
+
+    const drawnPatch = await ctx.app.request(
+      `/api/v1/lists/${list.id}/participants/00000000-0000-4000-8000-000000000001`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "Cookie": cookieHeader,
+        },
+        body: JSON.stringify({ name: "Mutated" }),
+      },
+    );
+    expect(drawnPatch.status).toBe(409);
+    expect(await drawnPatch.json()).toMatchObject({
+      error: { code: "LIST_ALREADY_DRAWN" },
+    });
+
+    const drawnDelete = await ctx.app.request(
+      `/api/v1/lists/${list.id}/participants/00000000-0000-4000-8000-000000000001`,
+      {
+        method: "DELETE",
+        headers: { Cookie: cookieHeader },
+      },
+    );
+    expect(drawnDelete.status).toBe(409);
+    expect(await drawnDelete.json()).toMatchObject({
+      error: { code: "LIST_ALREADY_DRAWN" },
+    });
   });
 
   it("rejects duplicate normalized emails within the same list (409 DUPLICATE_EMAIL), allows same email in another list, and rejects empty PATCH {} (422)", async () => {

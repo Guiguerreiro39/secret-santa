@@ -211,6 +211,10 @@ export type DeleteParticipant404 = { readonly "error": { readonly "code": string
 
 export const DeleteParticipant404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
 
+export type DeleteParticipant409 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const DeleteParticipant409 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
 export type DeleteParticipant422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
 
 export const DeleteParticipant422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
@@ -495,6 +499,7 @@ export const make = <E, R>(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "401": decodeError("DeleteParticipant401", DeleteParticipant401),
       "404": decodeError("DeleteParticipant404", DeleteParticipant404),
+      "409": decodeError("DeleteParticipant409", DeleteParticipant409),
       "422": decodeError("DeleteParticipant422", DeleteParticipant422),
       "429": decodeError("DeleteParticipant429", DeleteParticipant429),
       "204": () => Effect.void,
@@ -587,8 +592,8 @@ readonly "createParticipant": {
 * Remove a Participant from a Secret Santa List
 */
 readonly "deleteParticipant": {
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteParticipantPathParams.Encoded)["id"], participantId: (typeof DeleteParticipantPathParams.Encoded)["participantId"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteParticipant401", DeleteParticipant401> | SecretSantaApiClientError<"DeleteParticipant404", DeleteParticipant404> | SecretSantaApiClientError<"DeleteParticipant422", DeleteParticipant422> | SecretSantaApiClientError<"DeleteParticipant429", DeleteParticipant429>, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteParticipantPathParams.Encoded)["id"], participantId: (typeof DeleteParticipantPathParams.Encoded)["participantId"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteParticipant401", DeleteParticipant401> | SecretSantaApiClientError<"DeleteParticipant404", DeleteParticipant404> | SecretSantaApiClientError<"DeleteParticipant422", DeleteParticipant422> | SecretSantaApiClientError<"DeleteParticipant429", DeleteParticipant429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteParticipantPathParams.Encoded)["id"], participantId: (typeof DeleteParticipantPathParams.Encoded)["participantId"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteParticipant401", DeleteParticipant401> | SecretSantaApiClientError<"DeleteParticipant404", DeleteParticipant404> | SecretSantaApiClientError<"DeleteParticipant409", DeleteParticipant409> | SecretSantaApiClientError<"DeleteParticipant422", DeleteParticipant422> | SecretSantaApiClientError<"DeleteParticipant429", DeleteParticipant429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteParticipantPathParams.Encoded)["id"], participantId: (typeof DeleteParticipantPathParams.Encoded)["participantId"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteParticipant401", DeleteParticipant401> | SecretSantaApiClientError<"DeleteParticipant404", DeleteParticipant404> | SecretSantaApiClientError<"DeleteParticipant409", DeleteParticipant409> | SecretSantaApiClientError<"DeleteParticipant422", DeleteParticipant422> | SecretSantaApiClientError<"DeleteParticipant429", DeleteParticipant429>, R>;
   }
   /**
 * Update a Participant on a Secret Santa List

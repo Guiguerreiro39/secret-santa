@@ -1,4 +1,19 @@
+import * as Schema from "effect/Schema";
 import type { AnyApiError, ApiErrorDetailIssue } from "#shared/api/errors";
+
+export const ListRequestGuardSchema = Schema.Struct({
+  seq: Schema.Number,
+  listId: Schema.String,
+});
+export type ListRequestGuard = typeof ListRequestGuardSchema.Type;
+
+export function isMatchingListGuard(
+  currentSeq: number,
+  currentListId: string,
+  guard: ListRequestGuard,
+): boolean {
+  return guard.seq === currentSeq && guard.listId === currentListId;
+}
 
 export const LIST_DETAILS_VALIDATION_FIELDS = {
   name: {

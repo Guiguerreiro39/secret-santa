@@ -124,7 +124,6 @@ function createInertListsRepo(): ListsRepositoryPort {
 function createInertParticipantsRepo(): ParticipantsRepositoryPort {
   return {
     listByListId: async () => unsupportedStub("participantsRepo.listByListId"),
-    findByIdInList: async () => unsupportedStub("participantsRepo.findByIdInList"),
     create: async () => unsupportedStub("participantsRepo.create"),
     update: async () => unsupportedStub("participantsRepo.update"),
     delete: async () => unsupportedStub("participantsRepo.delete"),

@@ -153,7 +153,7 @@ describe("shared/api/client", () => {
               error: {
                 code: "DUPLICATE_EMAIL",
                 message:
-                  "A participant with this email address is already on this Secret Santa List.",
+                  "A Participant with this email address is already on this Secret Santa List.",
                 requestId: "req-dup",
               },
             },

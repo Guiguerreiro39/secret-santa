@@ -244,6 +244,6 @@ export const deleteParticipantRoute = createRoute({
     204: {
       description: "Participant removed from the Secret Santa List",
     },
-    ...createErrorResponses(401, 404, 422, 429),
+    ...createErrorResponses(401, 404, 409, 422, 429),
   },
 });

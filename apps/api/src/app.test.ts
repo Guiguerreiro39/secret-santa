@@ -137,7 +137,6 @@ describe("createApp global middleware stack", () => {
       },
       participantsRepo: {
         listByListId: async () => [],
-        findByIdInList: async () => null,
         create: async () => { throw new Error("unused"); },
         update: async () => null,
         delete: async () => false,
@@ -231,7 +230,6 @@ describe("createApp global middleware stack", () => {
       },
       participantsRepo: {
         listByListId: async () => [],
-        findByIdInList: async () => null,
         create: async () => { throw new Error("unused"); },
         update: async () => null,
         delete: async () => false,

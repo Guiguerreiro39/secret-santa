@@ -1,3 +1,4 @@
+import * as Component from "@effect/ui/Component";
 import * as HtmlLocator from "@effect/ui/html/testing/HtmlLocator";
 import * as HtmlPlay from "@effect/ui/html/testing/HtmlPlay";
 import * as Router from "@effect/ui/Router";
@@ -10,9 +11,13 @@ import * as Option from "effect/Option";
 import { App } from "#app/app";
 import {
   CreateParticipantCommand,
+  DeleteParticipantCommand,
+  FocusElementRef,
+  FocusFirstFormInput,
   ParticipantRosterEvents,
   ParticipantRosterMessage,
   ParticipantRosterSectionNoDeps,
+  UpdateParticipantCommand,
 } from "#features/lists/ui/participant-roster-section";
 import {
   FetchListDetail,
@@ -442,7 +447,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
                   error: {
                     code: "DUPLICATE_EMAIL",
                     message:
-                      "A participant with this email address is already on this Secret Santa List.",
+                      "A Participant with this email address is already on this Secret Santa List.",
                     requestId: "req-dup-email",
                   },
                 },
@@ -476,7 +481,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
                   error: {
                     code: "DUPLICATE_EMAIL",
                     message:
-                      "A participant with this email address is already on this Secret Santa List.",
+                      "A Participant with this email address is already on this Secret Santa List.",
                     requestId: "req-dup-edit",
                   },
                 },
@@ -581,7 +586,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           yield* play
             .expect(
               Locator.text(
-                "A participant with this email address is already on this Secret Santa List.",
+                "A Participant with this email address is already on this Secret Santa List.",
               ),
             )
             .toExist();
@@ -641,7 +646,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           yield* play
             .expect(
               Locator.text(
-                "A participant with this email address is already on this Secret Santa List.",
+                "A Participant with this email address is already on this Secret Santa List.",
               ).pipe(Locator.inside(editForm)),
             )
             .toExist();
@@ -781,60 +786,159 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
   );
 
   it.effect(
-    "Story: ignores stale CreateParticipantCommand completion when guard listId or seq no longer matches",
+    "resets Participant draft inputs, inline edit buffers, and inline errors when locking and re-unlocking the same list",
     () =>
       Effect.gen(function* () {
-        const story = yield* Story.make(ParticipantRosterSectionNoDeps, {
-          listId: "list-alpha",
-          listStatus: "draft",
-          participants: [],
+        let unlocked = true;
+        const listWithParticipant: SecretSantaList = {
+          ...LIST_A,
+          participants: [
+            {
+              id: "part-lock-1",
+              listId: "list-alpha",
+              name: "Uncle Pedro",
+              email: "pedro@example.com",
+              giftHint: "Coffee beans",
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        };
+
+        const fakeHttp = makeTestHttpClient({
+          "GET /api/v1/lists/list-alpha": () =>
+            unlocked
+              ? jsonResponse(listWithParticipant)
+              : jsonResponse(
+                  { error: { code: "LIST_LOCKED", message: "Locked", requestId: "req-l" } },
+                  { status: 401 },
+                ),
+          "POST /api/v1/lists/list-alpha/lock": () => {
+            unlocked = false;
+            return jsonResponse({ locked: true });
+          },
+          "POST /api/v1/lists/list-alpha/unlock": () => {
+            unlocked = true;
+            return jsonResponse(listWithParticipant);
+          },
         });
 
-        // Submit add (bumps requestSeq to 2) and keep pending
+        yield* Effect.gen(function* () {
+          const play = yield* HtmlPlay.make(App, {
+            route: AppRoute.ListDetail({ params: { id: "list-alpha" } }),
+          });
+          yield* TestHost.settle;
+
+          // Dirty Add form with invalid email + open inline Edit buffer
+          const addForm = Locator.testId("add-participant-form");
+          yield* play.type(
+            HtmlLocator.label("Participant Name").pipe(Locator.inside(addForm)),
+            "Unsaved Before Lock",
+          );
+          yield* play.type(
+            HtmlLocator.label("Email Address").pipe(Locator.inside(addForm)),
+            "bad-email",
+          );
+          yield* play.click(
+            HtmlLocator.role("button", { name: "Add Participant" }).pipe(Locator.inside(addForm)),
+          );
+          yield* play.expect(Locator.text("Enter a valid email address")).toExist();
+
+          yield* play.click(HtmlLocator.role("button", { name: "Edit Uncle Pedro" }));
+          yield* play.expect(Locator.testId("edit-participant-form")).toExist();
+
+          // Lock the list and re-unlock it
+          yield* play.click(HtmlLocator.role("button", { name: "Lock List" }));
+          yield* TestHost.settle;
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "Unlock Secret Santa List" }))
+            .toExist();
+
+          yield* play.type(HtmlLocator.label("List Passphrase"), "reindeer-2026");
+          yield* play.click(HtmlLocator.role("button", { name: "Unlock List" }));
+          yield* TestHost.settle;
+
+          // All draft inputs, inline edit buffers, and validation errors must be reset cleanly
+          yield* play.expect(Locator.testId("edit-participant-form")).toBeAbsent();
+          yield* play.expect(Locator.text("Enter a valid email address")).toBeAbsent();
+          yield* play
+            .expect(
+              HtmlLocator.label("Participant Name").pipe(
+                Locator.inside(Locator.testId("add-participant-form")),
+              ),
+            )
+            .toHaveValue("");
+          yield* play
+            .expect(
+              HtmlLocator.label("Email Address").pipe(
+                Locator.inside(Locator.testId("add-participant-form")),
+              ),
+            )
+            .toHaveValue("");
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(makeAppTestLayer({ url: "/lists/list-alpha", httpClient: fakeHttp })),
+        );
+      }),
+  );
+
+  it.effect(
+    "Story: isolates independent Add/Edit/Delete sequence lanes and ignores stale guard completions",
+    () =>
+      Effect.gen(function* () {
+        const existing: Participant = {
+          id: "part-existing",
+          listId: "list-alpha",
+          name: "Existing Aunt",
+          email: "aunt@example.com",
+          giftHint: null,
+          createdAt: "2026-12-20T00:00:00.000Z",
+          updatedAt: "2026-12-20T00:00:00.000Z",
+        };
+        const story = yield* Story.make(ParticipantRosterSectionNoDeps, {
+          listId: "list-alpha",
+          participants: [existing],
+        });
+
+        // Start Add (addSeq: 1 -> 2) and keep pending
         story
           .send(ParticipantRosterMessage.ChangedAddName({ value: "Clara" }))
           .send(ParticipantRosterMessage.ChangedAddEmail({ value: "clara@example.com" }))
           .send(ParticipantRosterMessage.SubmittedAdd())
           .keepPending(CreateParticipantCommand);
 
-        expect(story.model.addSubmitting).toBe(true);
-        expect(story.model.requestSeq).toBe(2);
+        // Concurrently start Edit on existing participant (editSeq: 1 -> 2) and keep pending
+        story
+          .send(ParticipantRosterMessage.StartedEdit({ participant: existing }))
+          .resolve(FocusFirstFormInput, Component.noop)
+          .send(ParticipantRosterMessage.ChangedEditName({ value: "Updated Aunt" }))
+          .send(ParticipantRosterMessage.SubmittedEdit())
+          .keepPending(UpdateParticipantCommand);
 
-        // A stale completion from an earlier seq (1) or different listId must be ignored
-        story.send(
-          ParticipantRosterMessage.SucceededAdd({
-            guard: { seq: 1, listId: "list-alpha" },
-            participant: {
-              id: "stale-part",
-              listId: "list-alpha",
-              name: "Stale Person",
-              email: "stale@example.com",
-              giftHint: null,
-              createdAt: "2026-12-20T00:00:00.000Z",
-              updatedAt: "2026-12-20T00:00:00.000Z",
-            },
-          }),
-        );
         expect(story.model.addSubmitting).toBe(true);
+        expect(story.model.editSubmitting).toBe(true);
+        expect(story.model.addSeq).toBe(2);
+        expect(story.model.editSeq).toBe(2);
 
-        story.send(
-          ParticipantRosterMessage.SucceededAdd({
-            guard: { seq: 2, listId: "list-other" },
-            participant: {
-              id: "other-part",
-              listId: "list-other",
-              name: "Other List Person",
-              email: "other@example.com",
-              giftHint: null,
-              createdAt: "2026-12-20T00:00:00.000Z",
-              updatedAt: "2026-12-20T00:00:00.000Z",
-            },
-          }),
-        );
+        // Stale completions with wrong seq or wrong listId must be ignored without clearing spinners
+        story
+          .send(
+            ParticipantRosterMessage.SucceededAdd({
+              guard: { seq: 1, listId: "list-alpha" },
+              participant: { ...existing, id: "stale-add" },
+            }),
+          )
+          .send(
+            ParticipantRosterMessage.SucceededEdit({
+              guard: { seq: 2, listId: "list-other" },
+              participant: { ...existing, listId: "list-other" },
+            }),
+          );
         expect(story.model.addSubmitting).toBe(true);
+        expect(story.model.editSubmitting).toBe(true);
 
-        // Matching guard { seq: 2, listId: "list-alpha" } clears addForm and emits Created
-        const realParticipant: Participant = {
+        // Both concurrent lanes resolve cleanly without deadlocking each other
+        const createdParticipant: Participant = {
           id: "real-part",
           listId: "list-alpha",
           name: "Clara",
@@ -843,17 +947,59 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           createdAt: "2026-12-20T00:00:00.000Z",
           updatedAt: "2026-12-20T00:00:00.000Z",
         };
+        const updatedParticipant: Participant = {
+          ...existing,
+          name: "Updated Aunt",
+        };
+
         story
           .resolve(
             CreateParticipantCommand,
             ParticipantRosterMessage.SucceededAdd({
               guard: { seq: 2, listId: "list-alpha" },
-              participant: realParticipant,
+              participant: createdParticipant,
             }),
           )
-          .emitted(ParticipantRosterEvents.Created({ participant: realParticipant }));
+          .emitted(ParticipantRosterEvents.Created({ participant: createdParticipant }))
+          .resolve(
+            UpdateParticipantCommand,
+            ParticipantRosterMessage.SucceededEdit({
+              guard: { seq: 2, listId: "list-alpha" },
+              participant: updatedParticipant,
+            }),
+          )
+          .emitted(ParticipantRosterEvents.Updated({ participant: updatedParticipant }))
+          .resolve(FocusElementRef, Component.noop);
+
         expect(story.model.addSubmitting).toBe(false);
+        expect(story.model.editSubmitting).toBe(false);
         expect(story.model.addForm.values).toEqual({ name: "", email: "", giftHint: "" });
+
+        // Delete lane also enforces its own { seq, listId } guard
+        story
+          .send(ParticipantRosterMessage.RequestedDelete({ participantId: existing.id }))
+          .send(ParticipantRosterMessage.ConfirmedDelete())
+          .keepPending(DeleteParticipantCommand)
+          .send(
+            ParticipantRosterMessage.SucceededDelete({
+              guard: { seq: 1, listId: "list-alpha" },
+              participantId: existing.id,
+            }),
+          );
+        expect(story.model.deleting).toBe(true);
+
+        story
+          .resolve(
+            DeleteParticipantCommand,
+            ParticipantRosterMessage.SucceededDelete({
+              guard: { seq: 2, listId: "list-alpha" },
+              participantId: existing.id,
+            }),
+          )
+          .emitted(ParticipantRosterEvents.Deleted({ participantId: existing.id }))
+          .resolve(FocusElementRef, Component.noop);
+        expect(story.model.deleting).toBe(false);
+        expect(story.model.deletingParticipantId).toBeNull();
       }).pipe(Effect.scoped),
   );
 });

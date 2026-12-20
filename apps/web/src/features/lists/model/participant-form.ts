@@ -86,7 +86,7 @@ export function applyParticipantApiFormError(
     readonly issues?: ReadonlyArray<ApiErrorDetailIssue> | undefined;
   },
 ): ApplyValidationIssuesResult<ParticipantFormValues> {
-  if (error.status === 409 || error.code === "DUPLICATE_EMAIL") {
+  if (error.code === "DUPLICATE_EMAIL" || (error.status === 409 && error.code === undefined)) {
     return {
       state: ParticipantValidation.reject(state, {
         email: [error.message],

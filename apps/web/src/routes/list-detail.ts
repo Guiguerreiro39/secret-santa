@@ -14,7 +14,10 @@ import * as Schema from "effect/Schema";
 import { Calendar, Check, Copy, Home, Lock, Pencil, RefreshCw, Tag, Trash2, X } from "lucide";
 import {
   extractApiFormFailure,
+  isMatchingListGuard,
   LIST_DETAILS_VALIDATION_FIELDS,
+  type ListRequestGuard,
+  ListRequestGuardSchema,
   trimToNull,
 } from "#features/lists/model/list-form";
 import {
@@ -84,12 +87,6 @@ export const ListDetailProps = Schema.Struct({
 });
 export type ListDetailProps = typeof ListDetailProps.Type;
 
-const RequestGuardSchema = Schema.Struct({
-  seq: Schema.Number,
-  listId: Schema.String,
-});
-type RequestGuard = typeof RequestGuardSchema.Type;
-
 const WorkspaceStatusSchema = Schema.Literals([
   "loading",
   "locked",
@@ -100,16 +97,16 @@ const WorkspaceStatusSchema = Schema.Literals([
 
 export const ListDetailMessage = UiSchema.TaggedEnum({
   LoadedOrigin: { origin: Schema.String },
-  CompletedLoadList: { guard: RequestGuardSchema, list: SecretSantaListSchema },
-  ReportedLocked: { guard: RequestGuardSchema },
-  ReportedNotFound: { guard: RequestGuardSchema },
-  FailedLoadList: { guard: RequestGuardSchema, message: Schema.String },
+  CompletedLoadList: { guard: ListRequestGuardSchema, list: SecretSantaListSchema },
+  ReportedLocked: { guard: ListRequestGuardSchema },
+  ReportedNotFound: { guard: ListRequestGuardSchema },
+  FailedLoadList: { guard: ListRequestGuardSchema, message: Schema.String },
   ClickedRetryLoad: {},
   GateUnlocked: { list: SecretSantaListSchema },
   GateReportedMissing: {},
   DismissedCreatedBanner: {},
   ClickedCopyManageLink: {},
-  CompletedCopyManageLink: { guard: RequestGuardSchema, copied: Schema.Boolean },
+  CompletedCopyManageLink: { guard: ListRequestGuardSchema, copied: Schema.Boolean },
   SetEditDialogOpen: { open: Schema.Boolean },
   ChangedEditName: { value: Schema.String },
   BlurredEditName: {},
@@ -120,20 +117,20 @@ export const ListDetailMessage = UiSchema.TaggedEnum({
   ChangedEditDescription: { value: Schema.String },
   BlurredEditDescription: {},
   SubmittedEditList: {},
-  SucceededEditList: { guard: RequestGuardSchema, list: SecretSantaListSchema },
+  SucceededEditList: { guard: ListRequestGuardSchema, list: SecretSantaListSchema },
   FailedEditList: {
-    guard: RequestGuardSchema,
+    guard: ListRequestGuardSchema,
     status: Schema.optional(Schema.Number),
     message: Schema.String,
     issues: Schema.optional(Schema.Array(ApiErrorDetailIssueSchema)),
   },
   ClickedLockList: {},
-  CompletedLockList: { guard: RequestGuardSchema },
-  FailedLockList: { guard: RequestGuardSchema, message: Schema.String },
+  CompletedLockList: { guard: ListRequestGuardSchema },
+  FailedLockList: { guard: ListRequestGuardSchema, message: Schema.String },
   SetDeleteDialogOpen: { open: Schema.Boolean },
   ConfirmedDeleteList: {},
-  SucceededDeleteList: { guard: RequestGuardSchema },
-  FailedDeleteList: { guard: RequestGuardSchema, message: Schema.String },
+  SucceededDeleteList: { guard: ListRequestGuardSchema },
+  FailedDeleteList: { guard: ListRequestGuardSchema, message: Schema.String },
   RosterParticipantCreated: { participant: ParticipantSchema },
   RosterParticipantUpdated: { participant: ParticipantSchema },
   RosterParticipantDeleted: { participantId: Schema.String },
@@ -153,9 +150,9 @@ function initEditFormFromList(list: SecretSantaList | null) {
 
 function isCurrentGuard(
   model: { readonly requestSeq: number; readonly listId: string },
-  guard: RequestGuard,
+  guard: ListRequestGuard,
 ): boolean {
-  return guard.seq === model.requestSeq && guard.listId === model.listId;
+  return isMatchingListGuard(model.requestSeq, model.listId, guard);
 }
 
 export class ReadClipboardOrigin extends Command.Service<ReadClipboardOrigin>()(
@@ -201,7 +198,7 @@ class NavigateHome extends Command.Service<NavigateHome>()("routes/list-detail/N
 export class FetchListDetail extends Command.Service<FetchListDetail>()(
   "routes/list-detail/FetchListDetail",
   {
-    args: { guard: RequestGuardSchema },
+    args: { guard: ListRequestGuardSchema },
     success: ListDetailMessage,
   },
 ) {
@@ -244,7 +241,7 @@ export class FetchListDetail extends Command.Service<FetchListDetail>()(
 class CopyManageLink extends Command.Service<CopyManageLink>()(
   "routes/list-detail/CopyManageLink",
   {
-    args: { guard: RequestGuardSchema, url: Schema.String },
+    args: { guard: ListRequestGuardSchema, url: Schema.String },
     success: ListDetailMessage,
   },
 ) {
@@ -275,7 +272,7 @@ export class SaveEditList extends Command.Service<SaveEditList>()(
   "routes/list-detail/SaveEditList",
   {
     args: {
-      guard: RequestGuardSchema,
+      guard: ListRequestGuardSchema,
       name: Schema.String,
       exchangeDate: Schema.String,
       budget: Schema.String,
@@ -338,7 +335,7 @@ export class SaveEditList extends Command.Service<SaveEditList>()(
 export class LockCurrentList extends Command.Service<LockCurrentList>()(
   "routes/list-detail/LockCurrentList",
   {
-    args: { guard: RequestGuardSchema },
+    args: { guard: ListRequestGuardSchema },
     success: ListDetailMessage,
   },
 ) {
@@ -382,7 +379,7 @@ export class LockCurrentList extends Command.Service<LockCurrentList>()(
 class DeleteCurrentList extends Command.Service<DeleteCurrentList>()(
   "routes/list-detail/DeleteCurrentList",
   {
-    args: { guard: RequestGuardSchema, listName: Schema.String },
+    args: { guard: ListRequestGuardSchema, listName: Schema.String },
     success: ListDetailMessage,
   },
 ) {
@@ -1198,7 +1195,6 @@ export const ListDetailRoutePageNoDeps = Html.component({
                 key: `participant-roster-${list.id}`,
                 props: {
                   listId: list.id,
-                  listStatus: list.status,
                   participants: list.participants,
                 },
                 onEmit: (event) =>
