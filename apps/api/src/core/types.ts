@@ -4,7 +4,9 @@ import type { PinoLogger } from "hono-pino";
 import type { Logger } from "pino";
 
 import type { CachePort } from "@/core/ports/cache";
+import type { ListsRepositoryPort, SecretSantaListRecord } from "@/core/ports/lists-repository";
 import type { MetricsPort } from "@/core/ports/metrics";
+import type { OrganizerAuthPort } from "@/core/ports/organizer-auth";
 import type { PubSubPort } from "@/core/ports/pubsub";
 import type { QueuePort } from "@/core/ports/queue";
 import type { RateLimiterPort } from "@/core/ports/rate-limit";
@@ -18,6 +20,8 @@ export interface PlatformDeps {
   rateLimiter: RateLimiterPort;
   queue: QueuePort;
   pubsub: PubSubPort;
+  organizerAuth: OrganizerAuthPort;
+  listsRepo: ListsRepositoryPort;
   checkDb: () => Promise<void>;
   checkRedis?: () => Promise<void>;
   isShuttingDown?: () => boolean;
@@ -28,6 +32,7 @@ export interface AppBindings {
   Variables: {
     requestId: string;
     logger: PinoLogger;
+    secretSantaList?: SecretSantaListRecord;
   };
 }
 

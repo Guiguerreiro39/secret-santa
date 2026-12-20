@@ -1,5 +1,6 @@
 import type * as Html from "@effect/ui/html/Html";
-import { AlertTriangle, Compass, Gift, Home } from "lucide";
+import { AlertTriangle, Gift, Home } from "lucide";
+import { SnowmanHelperIllustration } from "#shared/illustrations/snowman-helper";
 import { cn } from "#shared/lib/cn";
 import { AppRoute } from "#shared/routing/routes";
 import { buttonVariants } from "#shared/ui/button";
@@ -14,30 +15,31 @@ export function NotFoundView<Msg>(h: Html.H<Msg>, options: NotFoundViewOptions =
   const missingPath = options.path ? `/${options.path.replace(/^\/+/, "")}` : undefined;
 
   return h.section
-    .class("mx-auto flex max-w-xl flex-col items-center justify-center py-16 text-center")
+    .class("mx-auto flex max-w-xl flex-col items-center justify-center py-12 text-center")
     .children(
       h.div
         .class(
           "w-full rounded-2xl border border-outline-variant/50 bg-card p-8 text-card-foreground shadow-tactile space-y-6",
         )
         .children(
-          h.div
-            .class(
-              "mx-auto flex size-14 items-center justify-center rounded-2xl bg-primary-container text-on-primary-container",
-            )
-            .children(Icon(h, Compass, { className: "size-7" })),
+          h.div.class("mx-auto flex justify-center").children(
+            SnowmanHelperIllustration(h, {
+              className: "w-36",
+              label: "Friendly snowman holding a glowing lantern",
+            }),
+          ),
           h.div
             .class("space-y-2")
             .children(
               h.h1
                 .class("font-display text-headline-lg text-foreground text-balance")
-                .children("Lost in a Snowdrift"),
+                .children("Lost in a Snowstorm"),
               h.p
                 .class("text-body-md text-on-surface-variant text-pretty")
                 .children(
                   missingPath
-                    ? `We could not find a workshop page at ${missingPath}. Double-check your invite link or head back to the North Pole.`
-                    : "This workshop page does not exist or may have been retired after the holidays.",
+                    ? `Even Rudolph couldn't spot a page at ${missingPath}. Double-check your link or sleigh back to the North Pole.`
+                    : "This holiday page has drifted away or been retired after the gift exchange.",
                 ),
             ),
           missingPath !== undefined &&

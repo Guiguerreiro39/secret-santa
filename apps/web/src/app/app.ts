@@ -6,6 +6,7 @@ import * as UiSchema from "@effect/ui/UiSchema";
 import * as View from "@effect/ui/View";
 import * as Schema from "effect/Schema";
 import { HomeRoutePage } from "#routes/home";
+import { ListDetailRoutePage } from "#routes/list-detail";
 import { NotFoundRoutePage } from "#routes/not-found";
 import { AppRoute, PRIMARY_NAV_LINKS } from "#shared/routing/routes";
 import { AppShell } from "#shared/ui/app-shell";
@@ -45,25 +46,14 @@ const AppRouterView = Html.component({
           key: "home",
           fallback: () => RouteErrorView(h, {}),
         }),
-      ListDetail: ({ params }) =>
-        AppShell(h, {
+      ListDetail: ({ params, search }) =>
+        ListDetailRoutePage(h, {
           key: `list:${params.id}`,
           props: {
-            activeRouteTag: "ListDetail",
-            currentPath: `/lists/${params.id}`,
-            navLinks: PRIMARY_NAV_LINKS,
+            id: params.id,
+            created: search.created === "1",
           },
-          slots: {
-            actions: View.toNode(h.span.class("hidden")),
-            children: View.toNode(
-              WorkshopPlaceholderView(h, {
-                title: "Secret Santa List Workspace",
-                description:
-                  "Passphrase unlock, participant management, Spoiler Shield, and draw controls wire up in the next slices.",
-                identifier: params.id,
-              }),
-            ),
-          },
+          fallback: () => RouteErrorView(h, {}),
         }),
       Reveal: ({ params }) =>
         AppShell(h, {

@@ -83,7 +83,7 @@ describe("makeAppServerRouter (SSR & status contracts)", () => {
           expect(notFoundRes.headers.get("cache-control")).toBe("private, no-store");
           expect(notFoundRes.headers.get("x-request-id")).toBe(reqId);
           const notFoundHtml = yield* Effect.promise(() => notFoundRes.text());
-          expect(notFoundHtml).toContain("Lost in a Snowdrift");
+          expect(notFoundHtml).toContain("Lost in a Snowstorm");
         } finally {
           yield* Effect.promise(() => dispose());
         }

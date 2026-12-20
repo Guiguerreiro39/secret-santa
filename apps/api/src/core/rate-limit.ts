@@ -98,3 +98,19 @@ export function createApiRateLimiter(
     skip: options?.skip,
   });
 }
+
+export interface CreateUnlockRateLimiterDeps {
+  rateLimiter: RateLimiterPort;
+  env: Pick<PlatformDeps["env"], "RATE_LIMIT_ENABLED" | "TRUST_PROXY">;
+}
+
+export function createUnlockRateLimiter(
+  deps: CreateUnlockRateLimiterDeps,
+): MiddlewareHandler<AppBindings> {
+  return createRateLimiter(deps, {
+    tier: "unlock",
+    limit: UNLOCK_RATE_LIMIT,
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    keyGenerator: c => `unlock:${resolveClientIp(c, deps.env.TRUST_PROXY)}:${c.req.param("id") ?? "unknown"}`,
+  });
+}

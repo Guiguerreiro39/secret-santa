@@ -16,7 +16,7 @@ export const NotFoundRoutePage = Html.component({
 }).make({
   init: () => null,
   update: ($) => $.model,
-  head: () => [Head.title("Lost in a Snowdrift")],
+  head: () => [Head.title("Lost in a Snowstorm")],
   view: (h) =>
     AppShell(h, {
       props: {

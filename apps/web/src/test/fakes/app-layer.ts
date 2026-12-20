@@ -12,6 +12,8 @@ import {
   type UnauthorizedHandlerShape,
 } from "#shared/api/unauthorized-handler";
 import { ClientConfig, type ClientEnvRecord } from "#shared/config/client";
+import { type ClipboardMemoryHandle, ClipboardService } from "#shared/lib/clipboard";
+import { type RecentListEntry, RecentListsStorage } from "#shared/lib/recent-lists";
 import { ThemeStorage, type ThemeStorageMemoryOptions } from "#shared/lib/theme";
 import { AppRoute } from "#shared/routing/routes";
 import { ThemeProviderLayer } from "#shared/ui/theme-provider";
@@ -27,6 +29,8 @@ export interface AppTestLayerOptions {
   readonly url?: string | undefined;
   readonly clientEnv?: ClientEnvRecord | undefined;
   readonly theme?: ThemeStorageMemoryOptions | undefined;
+  readonly recentLists?: ReadonlyArray<RecentListEntry> | undefined;
+  readonly clipboard?: ClipboardMemoryHandle | undefined;
   readonly httpRoutes?: TestHttpRoutes | undefined;
   readonly httpClient?: TestHttpClientHandle | undefined;
   readonly errorReporter?: TestErrorReporterHandle | undefined;
@@ -56,11 +60,16 @@ export function makeAppServicesLayer(options: Omit<AppTestLayerOptions, "flush">
   const errorReporter = options.errorReporter ?? makeTestErrorReporter();
   const sessionTelemetry = options.sessionTelemetry ?? makeTestSessionTelemetry();
 
+  const recentListsLayer = RecentListsStorage.layerMemory(options.recentLists);
+  const clipboardLayer = options.clipboard?.layer ?? ClipboardService.layerMemory();
+
   return Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: options.url ?? "/" }),
     clientConfigLayer,
     themeStorageLayer,
     themeCommandsLayer,
+    recentListsLayer,
+    clipboardLayer,
     Toaster.layer,
     testHttp.httpClientLayer,
     testHttp.recorderLayer,

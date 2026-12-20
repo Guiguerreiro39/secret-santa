@@ -6,7 +6,9 @@ import type { PlatformDeps } from "@/core/types";
 import type { Env } from "@/env";
 import type { AppDatabase, DatabaseClient } from "@/infra/db/client";
 import { createLogger } from "@/core/logger";
+import { CryptoOrganizerAuthAdapter } from "@/infra/auth/organizer-auth";
 import { createDb } from "@/infra/db/client";
+import { DrizzleListsRepository } from "@/infra/db/repositories/lists-repository";
 import { createMetricsAdapter } from "@/infra/observability";
 import { BullMQQueueAdapter, MemoryQueueAdapter } from "@/infra/queue";
 import { MemoryPubSubAdapter, RedisPubSubAdapter } from "@/infra/realtime";
@@ -118,6 +120,12 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
       })
     : new MemoryPubSubAdapter({ logger });
 
+  const organizerAuth = new CryptoOrganizerAuthAdapter({
+    appSecret: env.APP_SECRET,
+  });
+
+  const listsRepo = new DrizzleListsRepository(db);
+
   const markShuttingDown = () => {
     shuttingDown = true;
   };
@@ -144,6 +152,8 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
     rateLimiter,
     queue,
     pubsub,
+    organizerAuth,
+    listsRepo,
     db,
     client,
     checkDb: ping,

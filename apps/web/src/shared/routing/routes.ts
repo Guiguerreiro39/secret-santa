@@ -7,6 +7,9 @@ export const AppRoute = Route.union({
     params: {
       id: Schema.String,
     },
+    search: {
+      created: Schema.optional(Schema.String),
+    },
   }),
   Reveal: Route.make("/reveal/:token", {
     params: {

@@ -1,5 +1,7 @@
 import type { CachePort, ScopedCache } from "@/core/ports/cache";
+import type { ListsRepositoryPort } from "@/core/ports/lists-repository";
 import type { MetricsPort } from "@/core/ports/metrics";
+import type { OrganizerAuthPort } from "@/core/ports/organizer-auth";
 import type { PubSubPort } from "@/core/ports/pubsub";
 import type { QueuePort } from "@/core/ports/queue";
 import type { RateLimiterPort } from "@/core/ports/rate-limit";
@@ -97,6 +99,27 @@ function createInertPubSub(): PubSubPort {
   };
 }
 
+function createInertOrganizerAuth(): OrganizerAuthPort {
+  return {
+    hashPassphrase: async () => unsupportedStub("organizerAuth.hashPassphrase"),
+    verifyPassphrase: async () => unsupportedStub("organizerAuth.verifyPassphrase"),
+    signSession: () => unsupportedStub("organizerAuth.signSession"),
+    verifySession: () => unsupportedStub("organizerAuth.verifySession"),
+    hasListAccess: () => unsupportedStub("organizerAuth.hasListAccess"),
+    unlockList: () => unsupportedStub("organizerAuth.unlockList"),
+    lockList: () => unsupportedStub("organizerAuth.lockList"),
+  };
+}
+
+function createInertListsRepo(): ListsRepositoryPort {
+  return {
+    create: async () => unsupportedStub("listsRepo.create"),
+    findById: async () => unsupportedStub("listsRepo.findById"),
+    update: async () => unsupportedStub("listsRepo.update"),
+    delete: async () => unsupportedStub("listsRepo.delete"),
+  };
+}
+
 function createStubPlatformDeps(): PlatformDeps {
   const env = EnvSchema.parse({
     NODE_ENV: "test",
@@ -111,6 +134,8 @@ function createStubPlatformDeps(): PlatformDeps {
     rateLimiter: createInertRateLimiter(),
     queue: createInertQueue(),
     pubsub: createInertPubSub(),
+    organizerAuth: createInertOrganizerAuth(),
+    listsRepo: createInertListsRepo(),
     checkDb: async () => unsupportedStub("checkDb"),
   };
 }

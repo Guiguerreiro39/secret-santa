@@ -19,6 +19,8 @@ import { ApiClient } from "#shared/api/client";
 import { ApiHttpClient } from "#shared/api/http-client";
 import { UnauthorizedHandler } from "#shared/api/unauthorized-handler";
 import { ServerConfig } from "#shared/config/server";
+import { ClipboardService } from "#shared/lib/clipboard";
+import { RecentListsStorage } from "#shared/lib/recent-lists";
 import { ThemeStorage } from "#shared/lib/theme";
 import { queryProblemsLoggerLayer, reportSsrFailures } from "#shared/observability/error-reporting";
 import { recordSsrMetrics } from "#shared/observability/metrics";
@@ -127,6 +129,8 @@ function renderSsrResponse(
       Router.static({ routes: AppRoute, url: request.url }),
       Layer.succeed(MessageLog.MessageLog, messageLog),
       ThemeStorage.layerServer,
+      RecentListsStorage.layerServer,
+      ClipboardService.layerServer,
       Toaster.layer,
       UnauthorizedHandler.layerNoop,
       SessionTelemetry.layerNoop,

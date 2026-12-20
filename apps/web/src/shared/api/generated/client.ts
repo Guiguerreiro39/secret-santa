@@ -23,6 +23,134 @@ export type GetReady503 = { readonly "status": "unhealthy", readonly "timestamp"
 
 export const GetReady503 = Schema.StructWithRest(Schema.Struct({ "status": Schema.Literal("unhealthy"), "timestamp": Schema.String.annotate({ "format": "date-time" }), "checks": Schema.StructWithRest(Schema.Struct({ "db": Schema.StructWithRest(Schema.Struct({ "status": Schema.Literals(["ok", "error", "skipped"]), "latencyMs": Schema.optionalKey(Schema.Finite), "message": Schema.optionalKey(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]), "redis": Schema.StructWithRest(Schema.Struct({ "status": Schema.Literals(["ok", "error", "skipped"]), "latencyMs": Schema.optionalKey(Schema.Finite), "message": Schema.optionalKey(Schema.String) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
 
+export type CreateListRequestJson = { readonly "name": string, readonly "exchangeDate"?: string | null, readonly "budget"?: string | null, readonly "description"?: string | null, readonly "passphrase": string } & { readonly [x: string]: Schema.Json }
+
+export const CreateListRequestJson = Schema.StructWithRest(Schema.Struct({ "name": Schema.String.check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(120).annotate({ "expected": "a string with at most 120 code points" })), "exchangeDate": Schema.optionalKey(Schema.Union([Schema.String.check(Schema.isMaxCodePoints(64).annotate({ "expected": "a string with at most 64 code points" })), Schema.Null])), "budget": Schema.optionalKey(Schema.Union([Schema.String.check(Schema.isMaxCodePoints(64).annotate({ "expected": "a string with at most 64 code points" })), Schema.Null])), "description": Schema.optionalKey(Schema.Union([Schema.String.check(Schema.isMaxCodePoints(1000).annotate({ "expected": "a string with at most 1000 code points" })), Schema.Null])), "passphrase": Schema.String.check(Schema.isMinCodePoints(6).annotate({ "expected": "a string with at least 6 code points" })).check(Schema.isMaxCodePoints(128).annotate({ "expected": "a string with at most 128 code points" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type CreateList201 = { readonly "id": string, readonly "name": string, readonly "exchangeDate": string | null, readonly "budget": string | null, readonly "description": string | null, readonly "status": "draft" | "drawn", readonly "createdAt": string, readonly "updatedAt": string } & { readonly [x: string]: Schema.Json }
+
+export const CreateList201 = Schema.StructWithRest(Schema.Struct({ "id": Schema.String, "name": Schema.String, "exchangeDate": Schema.Union([Schema.String, Schema.Null]), "budget": Schema.Union([Schema.String, Schema.Null]), "description": Schema.Union([Schema.String, Schema.Null]), "status": Schema.Literals(["draft", "drawn"]), "createdAt": Schema.String.annotate({ "format": "date-time" }), "updatedAt": Schema.String.annotate({ "format": "date-time" }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type CreateList400 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const CreateList400 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type CreateList422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const CreateList422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type CreateList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const CreateList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnlockListPathParams = { readonly "id": string }
+
+export const UnlockListPathParams = Schema.Struct({ "id": Schema.String.annotate({ "examples": ["550e8400-e29b-41d4-a716-446655440000"] }).check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(128).annotate({ "expected": "a string with at most 128 code points" })) })
+
+export type UnlockListRequestJson = { readonly "passphrase": string } & { readonly [x: string]: Schema.Json }
+
+export const UnlockListRequestJson = Schema.StructWithRest(Schema.Struct({ "passphrase": Schema.String.check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(128).annotate({ "expected": "a string with at most 128 code points" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnlockList200 = { readonly "id": string, readonly "name": string, readonly "exchangeDate": string | null, readonly "budget": string | null, readonly "description": string | null, readonly "status": "draft" | "drawn", readonly "createdAt": string, readonly "updatedAt": string } & { readonly [x: string]: Schema.Json }
+
+export const UnlockList200 = Schema.StructWithRest(Schema.Struct({ "id": Schema.String, "name": Schema.String, "exchangeDate": Schema.Union([Schema.String, Schema.Null]), "budget": Schema.Union([Schema.String, Schema.Null]), "description": Schema.Union([Schema.String, Schema.Null]), "status": Schema.Literals(["draft", "drawn"]), "createdAt": Schema.String.annotate({ "format": "date-time" }), "updatedAt": Schema.String.annotate({ "format": "date-time" }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnlockList401 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UnlockList401 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnlockList404 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UnlockList404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnlockList422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UnlockList422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnlockList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UnlockList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type LockListPathParams = { readonly "id": string }
+
+export const LockListPathParams = Schema.Struct({ "id": Schema.String.annotate({ "examples": ["550e8400-e29b-41d4-a716-446655440000"] }).check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(128).annotate({ "expected": "a string with at most 128 code points" })) })
+
+export type LockList200 = { readonly "locked": true } & { readonly [x: string]: Schema.Json }
+
+export const LockList200 = Schema.StructWithRest(Schema.Struct({ "locked": Schema.Literal(true) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type LockList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const LockList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type GetListPathParams = { readonly "id": string }
+
+export const GetListPathParams = Schema.Struct({ "id": Schema.String.annotate({ "examples": ["550e8400-e29b-41d4-a716-446655440000"] }).check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(128).annotate({ "expected": "a string with at most 128 code points" })) })
+
+export type GetList200 = { readonly "id": string, readonly "name": string, readonly "exchangeDate": string | null, readonly "budget": string | null, readonly "description": string | null, readonly "status": "draft" | "drawn", readonly "createdAt": string, readonly "updatedAt": string } & { readonly [x: string]: Schema.Json }
+
+export const GetList200 = Schema.StructWithRest(Schema.Struct({ "id": Schema.String, "name": Schema.String, "exchangeDate": Schema.Union([Schema.String, Schema.Null]), "budget": Schema.Union([Schema.String, Schema.Null]), "description": Schema.Union([Schema.String, Schema.Null]), "status": Schema.Literals(["draft", "drawn"]), "createdAt": Schema.String.annotate({ "format": "date-time" }), "updatedAt": Schema.String.annotate({ "format": "date-time" }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type GetList401 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const GetList401 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type GetList404 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const GetList404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type GetList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const GetList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type DeleteListPathParams = { readonly "id": string }
+
+export const DeleteListPathParams = Schema.Struct({ "id": Schema.String.annotate({ "examples": ["550e8400-e29b-41d4-a716-446655440000"] }).check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(128).annotate({ "expected": "a string with at most 128 code points" })) })
+
+export type DeleteList401 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const DeleteList401 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type DeleteList404 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const DeleteList404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type DeleteList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const DeleteList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UpdateListPathParams = { readonly "id": string }
+
+export const UpdateListPathParams = Schema.Struct({ "id": Schema.String.annotate({ "examples": ["550e8400-e29b-41d4-a716-446655440000"] }).check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(128).annotate({ "expected": "a string with at most 128 code points" })) })
+
+export type UpdateListRequestJson = { readonly "name"?: string, readonly "exchangeDate"?: string | null, readonly "budget"?: string | null, readonly "description"?: string | null } & { readonly [x: string]: Schema.Json }
+
+export const UpdateListRequestJson = Schema.StructWithRest(Schema.Struct({ "name": Schema.optionalKey(Schema.String.check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(120).annotate({ "expected": "a string with at most 120 code points" }))), "exchangeDate": Schema.optionalKey(Schema.Union([Schema.String.check(Schema.isMaxCodePoints(64).annotate({ "expected": "a string with at most 64 code points" })), Schema.Null])), "budget": Schema.optionalKey(Schema.Union([Schema.String.check(Schema.isMaxCodePoints(64).annotate({ "expected": "a string with at most 64 code points" })), Schema.Null])), "description": Schema.optionalKey(Schema.Union([Schema.String.check(Schema.isMaxCodePoints(1000).annotate({ "expected": "a string with at most 1000 code points" })), Schema.Null])) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UpdateList200 = { readonly "id": string, readonly "name": string, readonly "exchangeDate": string | null, readonly "budget": string | null, readonly "description": string | null, readonly "status": "draft" | "drawn", readonly "createdAt": string, readonly "updatedAt": string } & { readonly [x: string]: Schema.Json }
+
+export const UpdateList200 = Schema.StructWithRest(Schema.Struct({ "id": Schema.String, "name": Schema.String, "exchangeDate": Schema.Union([Schema.String, Schema.Null]), "budget": Schema.Union([Schema.String, Schema.Null]), "description": Schema.Union([Schema.String, Schema.Null]), "status": Schema.Literals(["draft", "drawn"]), "createdAt": Schema.String.annotate({ "format": "date-time" }), "updatedAt": Schema.String.annotate({ "format": "date-time" }) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UpdateList400 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UpdateList400 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UpdateList401 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UpdateList401 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UpdateList404 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UpdateList404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UpdateList422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UpdateList422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UpdateList429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UpdateList429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
 export interface OperationConfig {
   /**
    * Whether or not the response should be included in the value returned from
@@ -83,6 +211,63 @@ export const make = <E, R>(
           )
       : (request) => Effect.flatMap(httpClient.execute(request), withOptionalResponse)
   }
+  const __encodePathParam = (
+    name: string,
+    value: unknown,
+    style: "simple" | "label" | "matrix",
+    explode: boolean,
+  ): string => {
+    const encode = (value: unknown): string => {
+      if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+        throw new TypeError("Path parameters must be scalars or arrays of scalars")
+      }
+      return encodeURIComponent(String(value)).replace(/[!'()*]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase())
+    }
+    const values = Array.isArray(value) ? value.map(encode) : [encode(value)]
+    if (values.length === 0) throw new TypeError("Path parameter arrays must be non-empty")
+    switch (style) {
+      case "simple": {
+        const result = values.join(",")
+        if (result === "") throw new TypeError("Path parameters must be non-empty")
+        return result
+      }
+      case "label": return "." + values.join(explode ? "." : ",")
+      case "matrix": {
+        const prefix = ";" + encode(name)
+        return explode
+          ? values.map((value) => prefix + (value === "" ? "" : "=" + value)).join("")
+          : prefix + "=" + values.join(",")
+      }
+    }
+  }
+  const __makePathRequest = (
+    method: (url: string) => HttpClientRequest.HttpClientRequest,
+    parameters: ReadonlyArray<unknown>,
+    getPath: () => string,
+  ) => Effect.suspend(() => {
+    const fail = (description: string, cause?: unknown) => Effect.fail(
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.InvalidUrlError({
+          request: method(""),
+          cause,
+          description,
+        }),
+      }),
+    )
+    if (parameters.some((value) => typeof value === "string" && (value === "" || /^(?:\.|%2e){1,2}$/i.test(value)))) {
+      return fail("Path parameters must be non-empty and cannot be dot segments")
+    }
+    let path: string
+    try {
+      path = getPath()
+    } catch (cause) {
+      return fail("Failed to encode path parameter", cause)
+    }
+    if (path.split("/").some((segment) => /^(?:\.|%2e){1,2}$/i.test(segment))) {
+      return fail("Request paths cannot contain dot segments")
+    }
+    return Effect.succeed(method(path))
+  })
   const decodeSuccess =
     <Schema extends Schema.Constraint>(schema: Schema) =>
     (response: HttpClientResponse.HttpClientResponse) =>
@@ -114,7 +299,75 @@ export const make = <E, R>(
       "503": decodeError("GetReady503", GetReady503),
       orElse: unexpectedStatus
     }))
-    )
+    ),
+    "createList": (options: Parameters<SecretSantaApiClient["createList"]>[0]) => HttpClientRequest.post("/api/v1/lists").pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(CreateList201),
+      "400": decodeError("CreateList400", CreateList400),
+      "422": decodeError("CreateList422", CreateList422),
+      "429": decodeError("CreateList429", CreateList429),
+      orElse: unexpectedStatus
+    }))
+    ),
+    "unlockList": (id, options: Parameters<SecretSantaApiClient["unlockList"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/api/v1/lists/" + __encodePathParam("id", id, "simple", false) + "/unlock").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(UnlockList200),
+      "401": decodeError("UnlockList401", UnlockList401),
+      "404": decodeError("UnlockList404", UnlockList404),
+      "422": decodeError("UnlockList422", UnlockList422),
+      "429": decodeError("UnlockList429", UnlockList429),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "lockList": (id, options: Parameters<SecretSantaApiClient["lockList"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/api/v1/lists/" + __encodePathParam("id", id, "simple", false) + "/lock").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(LockList200),
+      "429": decodeError("LockList429", LockList429),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "getList": (id, options: Parameters<SecretSantaApiClient["getList"]>[1]) => __makePathRequest(HttpClientRequest.get, [id], () => "/api/v1/lists/" + __encodePathParam("id", id, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(GetList200),
+      "401": decodeError("GetList401", GetList401),
+      "404": decodeError("GetList404", GetList404),
+      "429": decodeError("GetList429", GetList429),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "deleteList": (id, options: Parameters<SecretSantaApiClient["deleteList"]>[1]) => __makePathRequest(HttpClientRequest.delete, [id], () => "/api/v1/lists/" + __encodePathParam("id", id, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "401": decodeError("DeleteList401", DeleteList401),
+      "404": decodeError("DeleteList404", DeleteList404),
+      "429": decodeError("DeleteList429", DeleteList429),
+      "204": () => Effect.void,
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "updateList": (id, options: Parameters<SecretSantaApiClient["updateList"]>[1]) => __makePathRequest(HttpClientRequest.patch, [id], () => "/api/v1/lists/" + __encodePathParam("id", id, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      HttpClientRequest.bodyJsonUnsafe(options.payload),
+      withResponse(options.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(UpdateList200),
+      "400": decodeError("UpdateList400", UpdateList400),
+      "401": decodeError("UpdateList401", UpdateList401),
+      "404": decodeError("UpdateList404", UpdateList404),
+      "422": decodeError("UpdateList422", UpdateList422),
+      "429": decodeError("UpdateList429", UpdateList429),
+      orElse: unexpectedStatus
+    }))
+    ))
+  )
   }
 }
 
@@ -131,6 +384,48 @@ export interface SecretSantaApiClient<E = HttpClientError.HttpClientError, R = n
   readonly "getReady": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetReady200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetReady503", GetReady503>, R>;
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetReady200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetReady503", GetReady503>, R>;
+  }
+  /**
+* Create a new Secret Santa List
+*/
+readonly "createList": {
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreateListRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateList201, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"CreateList400", CreateList400> | SecretSantaApiClientError<"CreateList422", CreateList422> | SecretSantaApiClientError<"CreateList429", CreateList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreateListRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateList201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"CreateList400", CreateList400> | SecretSantaApiClientError<"CreateList422", CreateList422> | SecretSantaApiClientError<"CreateList429", CreateList429>, R>;
+  }
+  /**
+* Unlock a Secret Santa List with its List Passphrase
+*/
+readonly "unlockList": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UnlockListPathParams.Encoded)["id"], options: { readonly payload: typeof UnlockListRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UnlockList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"UnlockList401", UnlockList401> | SecretSantaApiClientError<"UnlockList404", UnlockList404> | SecretSantaApiClientError<"UnlockList422", UnlockList422> | SecretSantaApiClientError<"UnlockList429", UnlockList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UnlockListPathParams.Encoded)["id"], options: { readonly payload: typeof UnlockListRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UnlockList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"UnlockList401", UnlockList401> | SecretSantaApiClientError<"UnlockList404", UnlockList404> | SecretSantaApiClientError<"UnlockList422", UnlockList422> | SecretSantaApiClientError<"UnlockList429", UnlockList429>, R>;
+  }
+  /**
+* Lock a Secret Santa List on this browser session
+*/
+readonly "lockList": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof LockListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<LockList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"LockList429", LockList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof LockListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<LockList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"LockList429", LockList429>, R>;
+  }
+  /**
+* Get an unlocked Secret Santa List
+*/
+readonly "getList": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetList401", GetList401> | SecretSantaApiClientError<"GetList404", GetList404> | SecretSantaApiClientError<"GetList429", GetList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetList401", GetList401> | SecretSantaApiClientError<"GetList404", GetList404> | SecretSantaApiClientError<"GetList429", GetList429>, R>;
+  }
+  /**
+* Permanently delete a Secret Santa List
+*/
+readonly "deleteList": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteListPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteList401", DeleteList401> | SecretSantaApiClientError<"DeleteList404", DeleteList404> | SecretSantaApiClientError<"DeleteList429", DeleteList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteListPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"DeleteList401", DeleteList401> | SecretSantaApiClientError<"DeleteList404", DeleteList404> | SecretSantaApiClientError<"DeleteList429", DeleteList429>, R>;
+  }
+  /**
+* Update Secret Santa List details
+*/
+readonly "updateList": {
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateListPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateListRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateList200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"UpdateList400", UpdateList400> | SecretSantaApiClientError<"UpdateList401", UpdateList401> | SecretSantaApiClientError<"UpdateList404", UpdateList404> | SecretSantaApiClientError<"UpdateList422", UpdateList422> | SecretSantaApiClientError<"UpdateList429", UpdateList429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateListPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateListRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateList200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"UpdateList400", UpdateList400> | SecretSantaApiClientError<"UpdateList401", UpdateList401> | SecretSantaApiClientError<"UpdateList404", UpdateList404> | SecretSantaApiClientError<"UpdateList422", UpdateList422> | SecretSantaApiClientError<"UpdateList429", UpdateList429>, R>;
   }
 }
 

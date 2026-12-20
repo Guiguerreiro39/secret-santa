@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { reportDomainOrDefectError } from "#shared/observability/error-reporting";
 import {
   type AnyApiError,
@@ -10,16 +11,39 @@ import {
   normalizeClientFailure,
 } from "./errors.ts";
 import {
+  type CreateList201,
+  type CreateListRequestJson,
   type GetHealth200,
+  type GetList200,
   type GetReady200,
   type GetRoot200,
+  type LockList200,
   make as makeGeneratedClient,
   type OperationConfig,
   type SecretSantaApiClient,
+  type UnlockList200,
+  type UnlockListRequestJson,
+  type UpdateList200,
+  type UpdateListRequestJson,
   type WithOptionalResponse,
 } from "./generated/client.ts";
 import { ApiHttpClient } from "./http-client.ts";
 import { UnauthorizedHandler, type UnauthorizedHandlerShape } from "./unauthorized-handler.ts";
+
+export const SecretSantaListStatusSchema = Schema.Literals(["draft", "drawn"]);
+export type SecretSantaListStatus = typeof SecretSantaListStatusSchema.Type;
+
+export const SecretSantaListSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  exchangeDate: Schema.NullOr(Schema.String),
+  budget: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String),
+  status: SecretSantaListStatusSchema,
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+});
+export type SecretSantaList = typeof SecretSantaListSchema.Type;
 
 type RawClient = SecretSantaApiClient;
 
@@ -62,6 +86,36 @@ export interface ApiClientShape {
   readonly getReady: <Config extends OperationConfig | undefined = undefined>(options?: {
     readonly config?: Config;
   }) => Effect.Effect<WithOptionalResponse<GetReady200, Config>, OpError<"getReady">>;
+  readonly createList: <Config extends OperationConfig | undefined = undefined>(options: {
+    readonly payload: typeof CreateListRequestJson.Encoded;
+    readonly config?: Config;
+  }) => Effect.Effect<WithOptionalResponse<CreateList201, Config>, OpError<"createList">>;
+  readonly unlockList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options: {
+      readonly payload: typeof UnlockListRequestJson.Encoded;
+      readonly config?: Config;
+    },
+  ) => Effect.Effect<WithOptionalResponse<UnlockList200, Config>, OpError<"unlockList">>;
+  readonly lockList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<LockList200, Config>, OpError<"lockList">>;
+  readonly getList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<GetList200, Config>, OpError<"getList">>;
+  readonly updateList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options: {
+      readonly payload: typeof UpdateListRequestJson.Encoded;
+      readonly config?: Config;
+    },
+  ) => Effect.Effect<WithOptionalResponse<UpdateList200, Config>, OpError<"updateList">>;
+  readonly deleteList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<void, Config>, OpError<"deleteList">>;
 }
 
 function makeApiClient(
@@ -75,6 +129,38 @@ function makeApiClient(
       wrapApiEffect(raw.getHealth(options), "GET /health", unauthorizedHandler) as never,
     getReady: (options) =>
       wrapApiEffect(raw.getReady(options), "GET /ready", unauthorizedHandler) as never,
+    createList: (options) =>
+      wrapApiEffect(raw.createList(options), "POST /api/v1/lists", unauthorizedHandler) as never,
+    unlockList: (id, options) =>
+      wrapApiEffect(
+        raw.unlockList(id, options),
+        "POST /api/v1/lists/:id/unlock",
+        unauthorizedHandler,
+      ) as never,
+    lockList: (id, options) =>
+      wrapApiEffect(
+        raw.lockList(id, options),
+        "POST /api/v1/lists/:id/lock",
+        unauthorizedHandler,
+      ) as never,
+    getList: (id, options) =>
+      wrapApiEffect(
+        raw.getList(id, options),
+        "GET /api/v1/lists/:id",
+        unauthorizedHandler,
+      ) as never,
+    updateList: (id, options) =>
+      wrapApiEffect(
+        raw.updateList(id, options),
+        "PATCH /api/v1/lists/:id",
+        unauthorizedHandler,
+      ) as never,
+    deleteList: (id, options) =>
+      wrapApiEffect(
+        raw.deleteList(id, options),
+        "DELETE /api/v1/lists/:id",
+        unauthorizedHandler,
+      ) as never,
   };
 }
 

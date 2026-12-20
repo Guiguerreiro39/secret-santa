@@ -13,6 +13,7 @@ import { createLogger } from "@/core/logger";
 import { AUTH_SECURITY } from "@/core/openapi";
 import { createApiRateLimiter } from "@/core/rate-limit";
 import { parseEnv } from "@/env";
+import { CryptoOrganizerAuthAdapter } from "@/infra/auth/organizer-auth";
 import { NoopMetricsAdapter, PromMetricsAdapter } from "@/infra/observability";
 import { BullMQQueueAdapter, MemoryQueueAdapter } from "@/infra/queue";
 import {
@@ -127,6 +128,13 @@ describe("createApp global middleware stack", () => {
       rateLimiter: new MemoryRateLimiterAdapter(),
       queue: new MemoryQueueAdapter({ logger: createLogger(env) }),
       pubsub: new MemoryPubSubAdapter(),
+      organizerAuth: new CryptoOrganizerAuthAdapter({ appSecret: env.APP_SECRET }),
+      listsRepo: {
+        create: async () => { throw new Error("unused"); },
+        findById: async () => null,
+        update: async () => null,
+        delete: async () => false,
+      },
       checkDb: () => new Promise(() => {}),
       isShuttingDown: () => false,
       shutdownSignal: ac.signal,
@@ -207,6 +215,13 @@ describe("createApp global middleware stack", () => {
       rateLimiter: new MemoryRateLimiterAdapter(),
       queue: new MemoryQueueAdapter({ logger: createLogger(env) }),
       pubsub: new MemoryPubSubAdapter(),
+      organizerAuth: new CryptoOrganizerAuthAdapter({ appSecret: env.APP_SECRET }),
+      listsRepo: {
+        create: async () => { throw new Error("unused"); },
+        findById: async () => null,
+        update: async () => null,
+        delete: async () => false,
+      },
       checkDb: async () => {},
       isShuttingDown: () => false,
       shutdownSignal: ac.signal,

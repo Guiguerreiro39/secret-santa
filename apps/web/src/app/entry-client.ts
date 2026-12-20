@@ -12,6 +12,8 @@ import { ApiClient } from "#shared/api/client";
 import { ApiHttpClient } from "#shared/api/http-client";
 import { UnauthorizedHandler } from "#shared/api/unauthorized-handler";
 import { ClientConfig } from "#shared/config/client";
+import { ClipboardService } from "#shared/lib/clipboard";
+import { RecentListsStorage } from "#shared/lib/recent-lists";
 import { ThemeStorage } from "#shared/lib/theme";
 import {
   browserErrorListenersLayer,
@@ -91,6 +93,8 @@ const Tier2ObservabilityLive: Layer.Layer<
 const BaseBrowserLayer = Layer.mergeAll(
   RouterLive,
   ThemeStorage.layerBrowser,
+  RecentListsStorage.layerBrowser,
+  ClipboardService.layerBrowser,
   Toaster.layer,
   ClientConfigLive,
   SessionTelemetryLive,

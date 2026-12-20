@@ -37,6 +37,13 @@ describe("database kernel", () => {
     );
     expect(migrationsTable.rows.map(row => row.table_name)).toEqual(["__drizzle_migrations"]);
 
+    const domainTables = await client.query<{ table_name: string }>(
+      `SELECT table_name
+       FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = 'secret_santa_lists'`,
+    );
+    expect(domainTables.rows.map(row => row.table_name)).toEqual(["secret_santa_lists"]);
+
     await close();
     expect(client.closed).toBe(true);
     await expect(ping()).rejects.toThrow();

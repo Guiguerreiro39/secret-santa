@@ -6,10 +6,12 @@ import * as KitFieldset from "@effect/ui-kit/Fieldset";
 import * as KitForm from "@effect/ui-kit/Form";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { Eye, EyeOff } from "lucide";
 import type { AnyApiError, ApiErrorDetailIssue } from "#shared/api/errors";
 import { cn } from "#shared/lib/cn";
 import { Alert } from "#shared/ui/alert";
 import { Button, type ButtonVariantProps } from "#shared/ui/button";
+import { Icon } from "#shared/ui/icon";
 import { Input } from "#shared/ui/input";
 import { labelClass } from "#shared/ui/label";
 import { Spinner } from "#shared/ui/spinner";
@@ -152,7 +154,7 @@ export interface TextFieldOptions<Msg> {
   readonly key: string;
   readonly label: string;
   readonly name?: string | undefined;
-  readonly type?: "text" | "email" | "url" | "search" | "tel" | undefined;
+  readonly type?: "text" | "email" | "url" | "search" | "tel" | "date" | undefined;
   readonly placeholder?: string | undefined;
   readonly description?: string | undefined;
   readonly autoComplete?: string | undefined;
@@ -294,6 +296,8 @@ export interface PasswordFieldOptions<Msg> {
   readonly field: Validation.Field<Redacted.Redacted<string>>;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
+  readonly revealed?: boolean | undefined;
+  readonly onToggleReveal?: Msg | undefined;
   readonly onUpdate: (value: Redacted.Redacted<string>) => Msg;
   readonly onBlur?: Msg | undefined;
 }
@@ -305,6 +309,9 @@ export interface PasswordFieldOptions<Msg> {
  */
 export function PasswordField<Msg>(h: Html.H<Msg>, options: PasswordFieldOptions<Msg>) {
   const { field: validatedField } = options;
+  const isRevealed = options.revealed === true;
+  const hasRevealToggle = options.onToggleReveal !== undefined;
+
   return Field(h, {
     key: options.key,
     props: {
@@ -319,15 +326,33 @@ export function PasswordField<Msg>(h: Html.H<Msg>, options: PasswordFieldOptions
           value: Redacted.value(validatedField.value),
           disabled: field.disabled,
         },
+        className: hasRevealToggle ? "pr-11" : undefined,
         onUpdate: ({ value }) => options.onUpdate(Redacted.make(value)),
       })
-        .attr("type", "password")
+        .attr("type", isRevealed ? "text" : "password")
         .attr("placeholder", options.placeholder)
-        .attr("autocomplete", options.autoComplete ?? "current-password");
+        .attr("autocomplete", options.autoComplete ?? "current-password")
+        .attr("spellcheck", "false");
 
       if (options.onBlur !== undefined) {
         inputBuilder = inputBuilder.on("blur", options.onBlur);
       }
+
+      const controlNode = hasRevealToggle
+        ? h.div.class("relative flex items-center").children(
+            inputBuilder,
+            h.button
+              .attr("type", "button")
+              .attr("aria-label", isRevealed ? "Hide passphrase" : "Show passphrase")
+              .attr("aria-pressed", isRevealed ? "true" : "false")
+              .attr("disabled", field.disabled ? "" : undefined)
+              .on("click", options.onToggleReveal)
+              .class(
+                "absolute right-1.5 inline-flex size-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+              )
+              .children(Icon(h, isRevealed ? EyeOff : Eye, { className: "size-4" })),
+          )
+        : inputBuilder;
 
       return field
         .root(h.div.class(cn("grid gap-1.5", options.className)))
@@ -337,7 +362,7 @@ export function PasswordField<Msg>(h: Html.H<Msg>, options: PasswordFieldOptions
             field.label(h.label.class(labelClass())).children(options.label),
             validatedField.required,
           ),
-          inputBuilder,
+          controlNode,
           options.description !== undefined
             ? field
                 .description(h.p.class("text-body-sm text-on-surface-variant"))
