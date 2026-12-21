@@ -15,8 +15,6 @@ import { buildRevealUrl, renderRevealInviteEmail } from "@/core/email/templates"
 import { defineJob } from "@/core/ports/queue";
 import { listRealtimeTopic } from "@/core/realtime/topics";
 
-export { listRealtimeTopic };
-
 const MAX_ERROR_MESSAGE_LENGTH = 300;
 
 export const SendRevealInvitePayloadSchema = z.object({

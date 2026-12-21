@@ -39,7 +39,7 @@ export function ChristmasGiftBoxIllustration<Msg>(
   const sparklesMotionClass = isUnwrapping
     ? "animate-gift-sparkles"
     : isRevealed
-      ? "opacity-90"
+      ? "gift-sparkles-open"
       : "opacity-0";
 
   return h.svg

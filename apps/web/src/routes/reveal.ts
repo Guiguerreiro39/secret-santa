@@ -20,10 +20,12 @@ import {
 } from "#shared/illustrations/christmas-gift-box";
 import { FairyLightsGarlandIllustration } from "#shared/illustrations/fairy-lights-garland";
 import { SnowmanHelperIllustration } from "#shared/illustrations/snowman-helper";
+import { cn } from "#shared/lib/cn";
 import { formatUtcDate } from "#shared/lib/date";
 import { Alert } from "#shared/ui/alert";
 import { Badge } from "#shared/ui/badge";
 import { Button } from "#shared/ui/button";
+import { cardClass } from "#shared/ui/card";
 import { Icon } from "#shared/ui/icon";
 import { Skeleton } from "#shared/ui/skeleton";
 import { Spinner } from "#shared/ui/spinner";
@@ -31,6 +33,7 @@ import { ThemeSwitcher } from "#shared/ui/theme-switcher";
 
 const UNWRAP_ANIMATION_DURATION = "1800 millis" as const;
 const REDUCED_REPLAY_DURATION = "260 millis" as const;
+const REVEAL_CARD_CLASS = cn(cardClass(), "p-6 sm:p-8 text-center space-y-6");
 
 export const RevealProps = Schema.Struct({
   token: Schema.String,
@@ -92,14 +95,30 @@ function isCurrentAnimationGuard(
   );
 }
 
-function friendlyRevealErrorMessage(err: { readonly _tag: string; readonly message?: string }) {
-  if (err._tag === "RateLimitedError") {
-    return "Too many unwrap attempts right now. Please wait a moment and try again.";
+function friendlyRevealErrorMessage(tag: string, action: "load" | "unwrap") {
+  if (tag === "RateLimitedError") {
+    return action === "unwrap"
+      ? "Too many unwrap attempts right now. Please wait a moment and try again."
+      : "Too many requests right now. Please wait a moment and try again.";
   }
-  if (err._tag === "ServiceUnavailableError") {
+  if (tag === "ServiceUnavailableError") {
     return "The North Pole workshop is briefly busy. Please try again in a moment.";
   }
   return "We couldn't reach your Secret Santa gift right now. Please check your connection and try again.";
+}
+
+function mapRevealFailure(
+  guard: RevealRequestGuard,
+  err: { readonly _tag: string },
+  action: "load" | "unwrap",
+): RevealMessage {
+  if (err._tag === "NotFoundError" || err._tag === "ValidationError") {
+    return RevealMessage.ReportedNotFound({ guard });
+  }
+  const message = friendlyRevealErrorMessage(err._tag, action);
+  return action === "load"
+    ? RevealMessage.FailedLoadReveal({ guard, message })
+    : RevealMessage.FailedUnwrapReveal({ guard, message });
 }
 
 export class FetchReveal extends Command.Service<FetchReveal>()("routes/reveal/FetchReveal", {
@@ -113,17 +132,10 @@ export class FetchReveal extends Command.Service<FetchReveal>()("routes/reveal/F
       return ({ guard }) =>
         api.getReveal(guard.token).pipe(
           Effect.map((data) => RevealMessage.CompletedLoadReveal({ guard, data })),
-          Effect.catch((err): Effect.Effect<RevealMessage> => {
-            if (err._tag === "NotFoundError") {
-              return Effect.succeed(RevealMessage.ReportedNotFound({ guard }));
-            }
-            return Effect.succeed(
-              RevealMessage.FailedLoadReveal({
-                guard,
-                message: friendlyRevealErrorMessage(err),
-              }),
-            );
-          }),
+          Effect.catch(
+            (err): Effect.Effect<RevealMessage> =>
+              Effect.succeed(mapRevealFailure(guard, err, "load")),
+          ),
         );
     }),
   );
@@ -140,17 +152,10 @@ export class UnwrapReveal extends Command.Service<UnwrapReveal>()("routes/reveal
       return ({ guard }) =>
         api.unwrapReveal(guard.token).pipe(
           Effect.map((data) => RevealMessage.SucceededUnwrapReveal({ guard, data })),
-          Effect.catch((err): Effect.Effect<RevealMessage> => {
-            if (err._tag === "NotFoundError") {
-              return Effect.succeed(RevealMessage.ReportedNotFound({ guard }));
-            }
-            return Effect.succeed(
-              RevealMessage.FailedUnwrapReveal({
-                guard,
-                message: friendlyRevealErrorMessage(err),
-              }),
-            );
-          }),
+          Effect.catch(
+            (err): Effect.Effect<RevealMessage> =>
+              Effect.succeed(mapRevealFailure(guard, err, "unwrap")),
+          ),
         );
     }),
   );
@@ -198,9 +203,7 @@ function renderLoadingCard<Msg>(h: Html.H<Msg>) {
   return h.section
     .attr("aria-busy", "true")
     .attr("data-testid", "reveal-loading")
-    .class(
-      "rounded-2xl border border-outline-variant/50 bg-card p-6 sm:p-8 text-card-foreground shadow-tactile text-center space-y-6",
-    )
+    .class(REVEAL_CARD_CLASS)
     .children(
       h.div
         .class("inline-flex items-center justify-center gap-2 text-body-sm text-on-surface-variant")
@@ -222,9 +225,7 @@ function renderLoadingCard<Msg>(h: Html.H<Msg>) {
 function renderNotFoundCard<Msg>(h: Html.H<Msg>) {
   return h.section
     .attr("data-testid", "reveal-not-found")
-    .class(
-      "rounded-2xl border border-outline-variant/50 bg-card p-6 sm:p-8 text-card-foreground shadow-tactile text-center space-y-6",
-    )
+    .class(REVEAL_CARD_CLASS)
     .children(
       h.div.class("mx-auto flex justify-center").children(
         SnowmanHelperIllustration(h, {
@@ -268,9 +269,7 @@ function renderErrorCard<Msg>(h: Html.H<Msg>, message: string, onRetry: Msg) {
   return h.section
     .attr("role", "alert")
     .attr("data-testid", "reveal-error")
-    .class(
-      "rounded-2xl border border-destructive/30 bg-card p-6 sm:p-8 text-card-foreground shadow-tactile text-center space-y-5",
-    )
+    .class(cn(REVEAL_CARD_CLASS, "border-destructive/30 space-y-5"))
     .children(
       h.div
         .class(
@@ -301,19 +300,27 @@ function renderRecipientKeepsakeCard<Msg>(
   h: Html.H<Msg>,
   data: RevealData,
   isAnimating: boolean,
+  animationRunId: number,
   reducedMotion: boolean,
 ) {
   const recipientName = data.recipientName ?? "";
+  // Avoid re-triggering a fade-in animation when `unwrapping_animation` settles into `revealed`
+  // on the same DOM node (`animationRunId > 0`).
   const animationClass = isAnimating
     ? reducedMotion
       ? "animate-gift-reveal-immediate"
       : "animate-gift-reveal"
-    : "animate-gift-reveal-immediate";
+    : animationRunId === 0
+      ? "animate-gift-reveal-immediate"
+      : "";
 
   return h.div
     .attr("data-testid", "reveal-recipient-card")
     .class(
-      `rounded-2xl border-2 border-tertiary/55 bg-surface-container-low p-5 sm:p-6 text-center space-y-4 ${animationClass}`,
+      cn(
+        "rounded-2xl border-2 border-tertiary/55 bg-surface-container-low p-5 sm:p-6 text-center space-y-4",
+        animationClass,
+      ),
     )
     .children(
       h.div.class("flex flex-col items-center gap-2").children(
@@ -530,7 +537,7 @@ export const RevealRoutePageNoDeps = Html.component({
       model.stage === "not_found"
         ? "Reveal Link Inactive"
         : model.stage === "error"
-          ? "Could Not Open Reveal Link"
+          ? "Could Not Load Reveal Link"
           : model.reveal !== null
             ? `${model.reveal.listName} — Gift Reveal`
             : "Your Secret Santa Gift";
@@ -545,12 +552,11 @@ export const RevealRoutePageNoDeps = Html.component({
     const isRevealed = model.stage === "revealed";
     const showRecipientCard = (isUnwrappingAnimation || isRevealed) && data !== null;
 
-    const giftBoxStage: GiftBoxStage =
-      isUnwrappingRequest || isUnwrappingAnimation
-        ? "unwrapping"
-        : isRevealed
-          ? "revealed"
-          : "sealed";
+    const giftBoxStage: GiftBoxStage = isUnwrappingAnimation
+      ? "unwrapping"
+      : isRevealed
+        ? "revealed"
+        : "sealed";
 
     const liveAnnouncement =
       showRecipientCard && data.recipientName !== null
@@ -573,7 +579,7 @@ export const RevealRoutePageNoDeps = Html.component({
         // Minimal quiet header — zero organizer navigation or passphrase chrome
         h.header
           .class(
-            "relative z-20 mx-auto flex w-full max-w-xl items-center justify-between px-4 pt-5 pb-2 sm:px-6",
+            "relative z-20 mx-auto flex w-full max-w-[34rem] items-center justify-between px-4 pt-5 pb-2 sm:px-6",
           )
           .children(
             h.div
@@ -595,7 +601,7 @@ export const RevealRoutePageNoDeps = Html.component({
         h.main
           .attr("id", "main-content")
           .class(
-            "relative z-20 mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-10",
+            "relative z-20 mx-auto flex w-full max-w-[34rem] flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-10",
           )
           .children(
             h.div.class("w-full space-y-0").children(
@@ -622,9 +628,7 @@ export const RevealRoutePageNoDeps = Html.component({
                   isRevealed) &&
                 h.section
                   .attr("data-testid", "reveal-stage-card")
-                  .class(
-                    "rounded-2xl border border-outline-variant/50 bg-card p-6 sm:p-8 text-card-foreground shadow-tactile text-center space-y-6",
-                  )
+                  .class(REVEAL_CARD_CLASS)
                   .children(
                     // Greeting & event context
                     h.div
@@ -663,6 +667,7 @@ export const RevealRoutePageNoDeps = Html.component({
                             h,
                             data,
                             isUnwrappingAnimation,
+                            model.animationRunId,
                             model.reducedMotion,
                           ),
                       ),

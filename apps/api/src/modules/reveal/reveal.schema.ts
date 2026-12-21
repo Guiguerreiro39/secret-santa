@@ -10,28 +10,25 @@ export const RevealTokenParamSchema = z.object({
   }),
 });
 
-export const RevealResponseSchema = z.object({
+const RevealMetadataSchema = z.object({
   listName: z.string(),
   exchangeDate: z.string().nullable(),
   budget: z.string().nullable(),
   description: z.string().nullable(),
   giverName: z.string(),
-  revealed: z.boolean(),
-  revealedAt: z.iso.datetime().nullable(),
-  recipientName: z.string().nullable(),
   recipientGiftHint: z.string().nullable(),
 });
 
-export const UnwrapRevealResponseSchema = z.object({
-  listName: z.string(),
-  exchangeDate: z.string().nullable(),
-  budget: z.string().nullable(),
-  description: z.string().nullable(),
-  giverName: z.string(),
+export const RevealResponseSchema = RevealMetadataSchema.extend({
+  revealed: z.boolean(),
+  revealedAt: z.iso.datetime().nullable(),
+  recipientName: z.string().nullable(),
+});
+
+export const UnwrapRevealResponseSchema = RevealMetadataSchema.extend({
   revealed: z.literal(true),
   revealedAt: z.iso.datetime(),
   recipientName: z.string(),
-  recipientGiftHint: z.string().nullable(),
 });
 
 export type RevealResponse = z.infer<typeof RevealResponseSchema>;

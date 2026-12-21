@@ -641,7 +641,15 @@
 
   @media (prefers-reduced-motion: reduce) {
     animation: gift-reveal-fade var(--motion-fast) ease-out both;
+    transform: translate3d(0, -12px, 0) scale(1);
   }
+}
+
+@utility gift-sparkles-open {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transform: translate3d(0, -12px, 0) scale(1);
+  opacity: 0.92;
 }
 
 @utility animate-gift-reveal {

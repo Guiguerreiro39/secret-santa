@@ -1,5 +1,6 @@
 import * as HtmlLocator from "@effect/ui/html/testing/HtmlLocator";
 import * as HtmlPlay from "@effect/ui/html/testing/HtmlPlay";
+import * as HtmlScene from "@effect/ui/html/testing/HtmlScene";
 import * as TestMediaQueries from "@effect/ui/html/testing/TestMediaQueries";
 import * as Router from "@effect/ui/Router";
 import * as Locator from "@effect/ui/testing/Locator";
@@ -103,17 +104,24 @@ describe("RevealRoutePage (/reveal/:token)", () => {
           yield* play
             .expect(Locator.testId("reveal-gift-box"))
             .toHaveAttribute("data-gift-stage", "unwrapping");
+          yield* play
+            .expect(Locator.testId("reveal-recipient-card"))
+            .toHaveAttribute("class", /\banimate-gift-reveal\b/);
           yield* play.expect(Locator.testId("revealed-recipient-name")).toHaveText("Mateus");
           yield* play.expect(Locator.text("Pour-over coffee beans")).toExist();
           yield* play.expect(Locator.text("Bring cocoa and holiday cheer!")).toExist();
 
           // Complete 1.8s unwrap animation -> transitions to revealed state with Replay Animation button
+          // and drops animation classes without re-triggering fade-in flicker
           yield* TestClock.adjust("1800 millis");
           yield* TestHost.settle;
 
           yield* play
             .expect(Locator.testId("reveal-gift-box"))
             .toHaveAttribute("data-gift-stage", "revealed");
+          yield* play
+            .expect(Locator.testId("reveal-recipient-card"))
+            .toHaveAttribute("class", /^(?!.*\banimate-gift-reveal(?:-immediate)?\b).*$/);
           const replayBtn = HtmlLocator.role("button", { name: "Replay Animation" });
           yield* play.expect(replayBtn).toExist();
 
@@ -226,6 +234,17 @@ describe("RevealRoutePage (/reveal/:token)", () => {
               },
               { status: 404 },
             ),
+          "GET /api/v1/reveal/tok-malformed": () =>
+            jsonResponse(
+              {
+                error: {
+                  code: "VALIDATION_ERROR",
+                  message: "Invalid reveal token",
+                  requestId: "r-422",
+                },
+              },
+              { status: 422 },
+            ),
         });
 
         yield* Effect.gen(function* () {
@@ -240,8 +259,15 @@ describe("RevealRoutePage (/reveal/:token)", () => {
           yield* play.expect(Locator.text("Check your inbox")).toExist();
           yield* play.expect(Locator.text("Organizer")).toExist();
 
-          // Mid-session revocation during POST unwrap transitions cleanly into invalid/revoked state
+          // Malformed token returning 422 also renders inactive link notice rather than network error
           const router = yield* Router.Router;
+          yield* router.push(AppRoute.Reveal({ params: { token: "tok-malformed" } }));
+          yield* TestHost.settle;
+          yield* play
+            .expect(HtmlLocator.role("heading", { name: "This Reveal Link Is No Longer Active" }))
+            .toExist();
+
+          // Mid-session revocation during POST unwrap transitions cleanly into invalid/revoked state
           yield* router.push(AppRoute.Reveal({ params: { token: "tok-rotated" } }));
           yield* TestHost.settle;
 
@@ -440,6 +466,39 @@ describe("RevealRoutePage (/reveal/:token)", () => {
           }),
         );
         expect(story.model.stage).toBe("revealed");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "Scene: keeps gift box sealed while POST .../unwrap is in flight and only animates after response succeeds",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(RevealRoutePageNoDeps, { token: "tok-clara" });
+        scene
+          .resolve(
+            FetchReveal,
+            RevealMessage.CompletedLoadReveal({
+              guard: { seq: 1, token: "tok-clara" },
+              data: SEALED_REVEAL,
+            }),
+          )
+          .expect(Locator.testId("reveal-gift-box"))
+          .toHaveAttribute("data-gift-stage", "sealed")
+          .click(HtmlLocator.role("button", { name: "Unwrap Your Secret Santa" }))
+          .keepPending(UnwrapReveal)
+          .expect(Locator.testId("reveal-gift-box"))
+          .toHaveAttribute("data-gift-stage", "sealed")
+          .expect(HtmlLocator.role("button", { name: "Unwrapping…" }))
+          .toBeDisabled()
+          .resolve(
+            UnwrapReveal,
+            RevealMessage.SucceededUnwrapReveal({
+              guard: { seq: 2, token: "tok-clara" },
+              data: UNWRAPPED_REVEAL,
+            }),
+          )
+          .expect(Locator.testId("reveal-gift-box"))
+          .toHaveAttribute("data-gift-stage", "unwrapping");
       }).pipe(Effect.scoped),
   );
 });

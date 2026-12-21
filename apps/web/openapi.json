@@ -4129,6 +4129,12 @@
                     "giverName": {
                       "type": "string"
                     },
+                    "recipientGiftHint": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "revealed": {
                       "type": "boolean"
                     },
@@ -4144,12 +4150,6 @@
                         "string",
                         "null"
                       ]
-                    },
-                    "recipientGiftHint": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     }
                   },
                   "required": [
@@ -4158,10 +4158,10 @@
                     "budget",
                     "description",
                     "giverName",
+                    "recipientGiftHint",
                     "revealed",
                     "revealedAt",
-                    "recipientName",
-                    "recipientGiftHint"
+                    "recipientName"
                   ]
                 }
               }
@@ -4327,6 +4327,12 @@
                     "giverName": {
                       "type": "string"
                     },
+                    "recipientGiftHint": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "revealed": {
                       "type": "boolean",
                       "enum": [
@@ -4339,12 +4345,6 @@
                     },
                     "recipientName": {
                       "type": "string"
-                    },
-                    "recipientGiftHint": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     }
                   },
                   "required": [
@@ -4353,10 +4353,10 @@
                     "budget",
                     "description",
                     "giverName",
+                    "recipientGiftHint",
                     "revealed",
                     "revealedAt",
-                    "recipientName",
-                    "recipientGiftHint"
+                    "recipientName"
                   ]
                 }
               }

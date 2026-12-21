@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { ORGANIZER_SESSION_COOKIE_NAME } from "@/core/ports/organizer-auth";
 import { REVEAL_RATE_LIMIT } from "@/core/rate-limit";
+import { listRealtimeTopic } from "@/core/realtime/topics";
 import { assignments as assignmentsTable } from "@/infra/db/schema/assignments";
-import { listRealtimeTopic } from "@/modules/lists/send-reveal-invite.job";
 import { createTestApp } from "../../../tests/helpers/test-app";
 
 interface PublicParticipant {

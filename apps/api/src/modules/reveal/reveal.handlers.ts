@@ -28,14 +28,20 @@ export interface RevealModuleDeps {
   rateLimiter: RateLimiterPort;
 }
 
-function toRevealResponse(context: RevealContextRecord): RevealResponse {
-  const revealed = context.revealedAt !== null;
+function toRevealMetadata(context: RevealContextRecord) {
   return {
     listName: context.listName,
     exchangeDate: context.exchangeDate,
     budget: context.budget,
     description: context.description,
     giverName: context.giverName,
+  };
+}
+
+function toRevealResponse(context: RevealContextRecord): RevealResponse {
+  const revealed = context.revealedAt !== null;
+  return {
+    ...toRevealMetadata(context),
     revealed,
     revealedAt: context.revealedAt ? context.revealedAt.toISOString() : null,
     recipientName: revealed ? context.recipientName : null,
@@ -47,11 +53,7 @@ function toUnwrapRevealResponse(
   context: RevealContextRecord & { readonly revealedAt: Date },
 ): UnwrapRevealResponse {
   return {
-    listName: context.listName,
-    exchangeDate: context.exchangeDate,
-    budget: context.budget,
-    description: context.description,
-    giverName: context.giverName,
+    ...toRevealMetadata(context),
     revealed: true,
     revealedAt: context.revealedAt.toISOString(),
     recipientName: context.recipientName,
@@ -68,8 +70,6 @@ export function createRevealHandlers(deps: RevealModuleDeps) {
       throw new NotFoundError("This Reveal Link is no longer active");
     }
 
-    c.header("Cache-Control", "private, no-store");
-    c.header("X-Robots-Tag", "noindex, nofollow");
     return c.json(toRevealResponse(context), 200);
   };
 
@@ -96,8 +96,6 @@ export function createRevealHandlers(deps: RevealModuleDeps) {
       });
     }
 
-    c.header("Cache-Control", "private, no-store");
-    c.header("X-Robots-Tag", "noindex, nofollow");
     return c.json(toUnwrapRevealResponse(result.context), 200);
   };
 

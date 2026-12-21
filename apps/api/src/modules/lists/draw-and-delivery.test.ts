@@ -4,9 +4,10 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ORGANIZER_SESSION_COOKIE_NAME } from "@/core/ports/organizer-auth";
+import { listRealtimeTopic } from "@/core/realtime/topics";
 import { assignments as assignmentsTable } from "@/infra/db/schema/assignments";
 import { createTestApp } from "../../../tests/helpers/test-app";
-import { listRealtimeTopic, SEND_REVEAL_INVITE_JOB } from "./send-reveal-invite.job";
+import { SEND_REVEAL_INVITE_JOB } from "./send-reveal-invite.job";
 
 interface PublicAssignmentSummary {
   recipientId: string;

@@ -99,13 +99,13 @@ export function createApiRateLimiter(
   });
 }
 
-export interface CreateUnlockRateLimiterDeps {
+export interface CreateClientIpRateLimiterDeps {
   rateLimiter: RateLimiterPort;
   env: Pick<PlatformDeps["env"], "RATE_LIMIT_ENABLED" | "TRUST_PROXY">;
 }
 
 export function createUnlockRateLimiter(
-  deps: CreateUnlockRateLimiterDeps,
+  deps: CreateClientIpRateLimiterDeps,
 ): MiddlewareHandler<AppBindings> {
   return createRateLimiter(deps, {
     tier: "unlock",
@@ -116,7 +116,7 @@ export function createUnlockRateLimiter(
 }
 
 export function createRevealRateLimiter(
-  deps: CreateUnlockRateLimiterDeps,
+  deps: CreateClientIpRateLimiterDeps,
 ): MiddlewareHandler<AppBindings> {
   return createRateLimiter(deps, {
     tier: "reveal",
