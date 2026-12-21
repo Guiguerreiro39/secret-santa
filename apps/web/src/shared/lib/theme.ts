@@ -64,6 +64,7 @@ export interface ThemeStorageShape {
   readonly writeMode: (mode: ThemeMode) => Effect.Effect<void>;
   readonly writePreset: (preset: ThemePreset) => Effect.Effect<void>;
   readonly changes: Stream.Stream<ThemeSnapshot>;
+  readonly awaitTransitionFrame: Effect.Effect<void>;
 }
 
 export interface ThemeStorageMemoryOptions {
@@ -118,6 +119,7 @@ export class ThemeStorage extends Context.Service<ThemeStorage, ThemeStorageShap
     writeMode: () => Effect.void,
     writePreset: () => Effect.void,
     changes: Stream.empty,
+    awaitTransitionFrame: Effect.void,
   });
 
   static readonly layerBrowser: Layer.Layer<ThemeStorage> = Layer.succeed(ThemeStorage, {
@@ -161,6 +163,25 @@ export class ThemeStorage extends Context.Service<ThemeStorage, ThemeStorageShap
         (cleanup) => Effect.sync(cleanup),
       ),
     ),
+    awaitTransitionFrame: Effect.callback<void>((resume) => {
+      if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+        resume(Effect.void);
+        return;
+      }
+      let frame1 = 0;
+      let frame2 = 0;
+      frame1 = window.requestAnimationFrame(() => {
+        frame2 = window.requestAnimationFrame(() => {
+          resume(Effect.void);
+        });
+      });
+      return Effect.sync(() => {
+        window.cancelAnimationFrame(frame1);
+        if (frame2 !== 0) {
+          window.cancelAnimationFrame(frame2);
+        }
+      });
+    }),
   });
 
   static readonly makeMemory = (
@@ -179,6 +200,7 @@ export class ThemeStorage extends Context.Service<ThemeStorage, ThemeStorageShap
         writeMode: (mode) => Ref.update(stateRef, (current) => ({ ...current, mode })),
         writePreset: (preset) => Ref.update(stateRef, (current) => ({ ...current, preset })),
         changes: Stream.fromPubSub(pubsub),
+        awaitTransitionFrame: Effect.void,
       };
 
       const simulateExternalChange = (patch: Partial<ThemeSnapshot>) =>

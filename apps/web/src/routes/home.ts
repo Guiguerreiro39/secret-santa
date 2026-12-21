@@ -89,8 +89,7 @@ const HOW_IT_WORKS_STEPS = [
   {
     icon: KeyRound,
     title: "1. Create & Protect",
-    description:
-      "Name your exchange and set a List Passphrase. No user accounts or logins to manage.",
+    description: "Name your exchange and set a List Passphrase. No accounts or sign-ups to manage.",
   },
   {
     icon: Users,
@@ -272,7 +271,13 @@ const HomeRoutePageNoDeps = Html.component({
                                         "aria-invalid",
                                         Option.isSome(model.openError) ? "true" : undefined,
                                       )
-                                      .attr("placeholder", "Paste UUID or /lists/… URL…"),
+                                      .attr(
+                                        "aria-describedby",
+                                        Option.isSome(model.openError)
+                                          ? "inline-open-list-error"
+                                          : undefined,
+                                      )
+                                      .attr("placeholder", "Paste List ID or /lists/… link…"),
                                     props: { value: model.openInput },
                                     className: "flex-1",
                                     onUpdate: ({ value }) =>
@@ -289,6 +294,7 @@ const HomeRoutePageNoDeps = Html.component({
                                 ),
                                 Option.isSome(model.openError)
                                   ? h.p
+                                      .attr("id", "inline-open-list-error")
                                       .attr("role", "alert")
                                       .class("text-body-sm text-destructive font-medium")
                                       .children(model.openError.value)

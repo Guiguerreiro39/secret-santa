@@ -59,7 +59,7 @@ export function AppToastProvider<Msg, R = never>(
               .class(
                 cn(
                   POPOVER_RESET,
-                  "fixed right-4 bottom-4 flex w-full max-w-sm flex-col gap-2.5 p-2 pointer-events-none",
+                  "fixed inset-x-4 top-auto bottom-4 sm:left-auto sm:right-4 flex w-auto sm:w-full max-w-sm flex-col gap-2.5 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pointer-events-none",
                 ),
               )
               .attr("aria-label", "Notifications"),
@@ -73,7 +73,8 @@ export function AppToastProvider<Msg, R = never>(
                     .class(
                       cn(
                         "pointer-events-auto relative flex w-full items-start justify-between gap-3 rounded-2xl border p-4 shadow-tactile",
-                        "transition-[opacity,transform] duration-150 motion-reduce:transition-none",
+                        "transition-[opacity,translate] duration-150 motion-reduce:transition-none",
+                        "data-limited:hidden",
                         "data-starting-style:opacity-0 data-starting-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:translate-x-4",
                         toastToneClass(toast.type),
                       ),

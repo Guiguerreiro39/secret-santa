@@ -19,6 +19,9 @@ import {
   ThemeStorage,
 } from "#shared/lib/theme";
 
+const THEME_COLOR_LIGHT = "oklch(0.985 0.008 82)";
+const THEME_COLOR_DARK = "oklch(0.165 0.024 166)";
+
 export const ThemeSharedState = Schema.Struct({
   mode: ThemeMode,
   preset: ThemePreset,
@@ -32,6 +35,8 @@ export const ThemeProviderModel = Schema.Struct({
   preset: ThemePreset,
   systemDark: Schema.Boolean,
   synced: Schema.Boolean,
+  switching: Schema.Boolean,
+  switchSeq: Schema.Number,
 });
 export type ThemeProviderModel = typeof ThemeProviderModel.Type;
 
@@ -41,6 +46,7 @@ export const ThemeProviderMessage = UiSchema.TaggedEnum({
   ChangedStorageSnapshot: { snapshot: ThemeSnapshot },
   RequestedSetMode: { mode: ThemeMode },
   RequestedSetPreset: { preset: ThemePreset },
+  FinishedThemeSwitch: { seq: Schema.Number },
 });
 export type ThemeProviderMessage = typeof ThemeProviderMessage.Type;
 
@@ -86,6 +92,24 @@ class WriteThemePreset extends Command.Service<WriteThemePreset>()(
   );
 }
 
+class FinishThemeSwitch extends Command.Service<FinishThemeSwitch>()(
+  "shared/theme/FinishThemeSwitch",
+  {
+    args: { seq: Schema.Number },
+    success: ThemeProviderMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const storage = yield* ThemeStorage;
+      return ({ seq }) =>
+        storage.awaitTransitionFrame.pipe(
+          Effect.as(ThemeProviderMessage.FinishedThemeSwitch({ seq })),
+        );
+    }),
+  );
+}
+
 /**
  * Provides the Command Services required by `ThemeProvider` from `ThemeStorage`.
  */
@@ -93,6 +117,7 @@ export const ThemeProviderLayer = Layer.mergeAll(
   ReadThemeStorage.layer,
   WriteThemeMode.layer,
   WriteThemePreset.layer,
+  FinishThemeSwitch.layer,
 );
 
 const themeStorageChangesSubscription = Subscription.make(
@@ -130,6 +155,8 @@ export const ThemeProvider = Html.component({
       preset: DEFAULT_THEME_PRESET,
       systemDark: false,
       synced: false,
+      switching: false,
+      switchSeq: 0,
     }).run(ReadThemeStorage.make()),
   update: {
     CompletedReadThemeStorage: ($, { snapshot }) =>
@@ -138,18 +165,59 @@ export const ThemeProvider = Html.component({
         preset: snapshot.preset,
         systemDark: snapshot.systemDark,
         synced: true,
+        switching: false,
+        switchSeq: $.model.switchSeq,
       }),
-    ChangedSystemDark: ($, { dark }) => $.evolve({ systemDark: dark }),
-    ChangedStorageSnapshot: ($, { snapshot }) =>
-      $.evolve({
+    ChangedSystemDark: ($, { dark }) => {
+      const prevResolved = resolveThemeMode($.model.mode, $.model.systemDark);
+      const nextResolved = resolveThemeMode($.model.mode, dark);
+      if ($.model.synced && nextResolved !== prevResolved) {
+        const nextSeq = $.model.switchSeq + 1;
+        return $.evolve({
+          systemDark: dark,
+          switching: true,
+          switchSeq: nextSeq,
+        }).run(FinishThemeSwitch.make({ seq: nextSeq }));
+      }
+      return $.evolve({ systemDark: dark });
+    },
+    ChangedStorageSnapshot: ($, { snapshot }) => {
+      const prevResolved = resolveThemeMode($.model.mode, $.model.systemDark);
+      const nextResolved = resolveThemeMode(snapshot.mode, $.model.systemDark);
+      if ($.model.synced && nextResolved !== prevResolved) {
+        const nextSeq = $.model.switchSeq + 1;
+        return $.evolve({
+          mode: snapshot.mode,
+          preset: snapshot.preset,
+          synced: true,
+          switching: true,
+          switchSeq: nextSeq,
+        }).run(FinishThemeSwitch.make({ seq: nextSeq }));
+      }
+      return $.evolve({
         mode: snapshot.mode,
         preset: snapshot.preset,
         synced: true,
-      }),
-    RequestedSetMode: ($, { mode }) =>
-      $.evolve({ mode, synced: true }).run(WriteThemeMode.make({ mode })),
+      });
+    },
+    RequestedSetMode: ($, { mode }) => {
+      const prevResolved = resolveThemeMode($.model.mode, $.model.systemDark);
+      const nextResolved = resolveThemeMode(mode, $.model.systemDark);
+      if ($.model.synced && nextResolved !== prevResolved) {
+        const nextSeq = $.model.switchSeq + 1;
+        return $.evolve({
+          mode,
+          synced: true,
+          switching: true,
+          switchSeq: nextSeq,
+        }).run(WriteThemeMode.make({ mode }), FinishThemeSwitch.make({ seq: nextSeq }));
+      }
+      return $.evolve({ mode, synced: true }).run(WriteThemeMode.make({ mode }));
+    },
     RequestedSetPreset: ($, { preset }) =>
       $.evolve({ preset, synced: true }).run(WriteThemePreset.make({ preset })),
+    FinishedThemeSwitch: ($, { seq }) =>
+      seq === $.model.switchSeq ? $.evolve({ switching: false }) : $.model,
   },
   subscriptions: ({ model }) =>
     model.synced
@@ -168,9 +236,18 @@ export const ThemeProvider = Html.component({
       return base;
     }
     const resolved = resolveThemeMode(model.mode, model.systemDark);
-    base.push(HtmlHead.htmlData("data-theme", model.preset));
+    base.push(
+      HtmlHead.htmlData("data-theme", model.preset),
+      HtmlHead.meta({
+        name: "theme-color",
+        content: resolved === "dark" ? THEME_COLOR_DARK : THEME_COLOR_LIGHT,
+      }),
+    );
     if (resolved === "dark") {
       base.push(HtmlHead.htmlClass("dark"));
+    }
+    if (model.switching) {
+      base.push(HtmlHead.htmlClass("theme-switching"));
     }
     return base;
   },

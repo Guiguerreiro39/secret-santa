@@ -60,6 +60,7 @@ import { type ListLiveEvent, ListLiveStream } from "#shared/api/list-live";
 import { SnowmanHelperIllustration } from "#shared/illustrations/snowman-helper";
 import { ClipboardService } from "#shared/lib/clipboard";
 import { cn } from "#shared/lib/cn";
+import { formatUtcDate } from "#shared/lib/date";
 import { RecentListsStorage } from "#shared/lib/recent-lists";
 import { AppRoute, PRIMARY_NAV_LINKS } from "#shared/routing/routes";
 import {
@@ -1268,7 +1269,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                         h.p
                           .class("text-body-md text-on-surface-variant text-pretty")
                           .children(
-                            "We couldn't find a Secret Santa List with this link. It may have been deleted by the Organizer or contain a typo.",
+                            "We couldn’t find a Secret Santa List with this link. It may have been deleted by the Organizer or contain a typo.",
                           ),
                       ),
                     h.p
@@ -1428,7 +1429,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                                 .class("inline-flex items-center gap-1.5")
                                 .children(
                                   Icon(h, Calendar, { className: "size-4 text-primary" }),
-                                  `Exchange Date: ${list.exchangeDate}`,
+                                  `Exchange Date: ${formatUtcDate(list.exchangeDate)}`,
                                 )
                             : undefined,
                           list.budget !== null
@@ -1690,7 +1691,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                             .class("text-body-sm text-on-surface-variant text-pretty")
                             .children(
                               list.participants.length >= MIN_PARTICIPANTS_TO_DRAW
-                                ? `All ${list.participants.length} Participants will be matched in a single surprise cycle and emailed their private Reveal Link.`
+                                ? `All ${list.participants.length} Participants will be assigned in a single surprise cycle and emailed their private Reveal Link.`
                                 : `Add ${MIN_PARTICIPANTS_TO_DRAW - list.participants.length} more ${MIN_PARTICIPANTS_TO_DRAW - list.participants.length === 1 ? "Participant" : "Participants"} (minimum ${MIN_PARTICIPANTS_TO_DRAW}) to unlock Draw & Send Emails.`,
                             ),
                         ),
@@ -1730,7 +1731,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                                     dialog
                                       .description(h.p.class(alertDialogDescriptionClass()))
                                       .children(
-                                        `We’ll randomly match all ${list.participants.length} Participants in one unbroken gift-giving cycle and email each person their private Reveal Link right away. Assignments stay hidden behind the Spoiler Shield so your own surprise stays safe.`,
+                                        `We’ll randomly assign all ${list.participants.length} Participants in one unbroken gift-giving cycle and email each person their private Reveal Link right away. Assignments stay hidden behind the Spoiler Shield so your own surprise stays safe.`,
                                       ),
                                     FormErrorBanner(h, { error: model.drawError }),
                                     h.div.class(alertDialogFooterClass()).children(

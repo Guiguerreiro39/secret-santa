@@ -21,4 +21,21 @@
     background-color: var(--primary-fixed);
     color: var(--on-surface);
   }
+
+  button,
+  a,
+  input,
+  textarea,
+  [role="button"],
+  [role="switch"] {
+    touch-action: manipulation;
+  }
+}
+
+/* Unlayered rule overrides all @layer utilities transitions during atomic theme switch */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none;
 }

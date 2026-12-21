@@ -81,6 +81,9 @@ describe("ThemeProvider", () => {
         yield* TestHost.settle;
         expect(result.document.documentElement.getAttribute("data-theme")).toBe("north-pole");
         expect(result.document.documentElement.classList.contains("dark")).toBe(true);
+        expect(
+          result.document.head.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
+        ).toBe("oklch(0.165 0.024 166)");
         expect(result.container.querySelector('[data-testid="theme-state"]')?.textContent).toBe(
           "dark|north-pole|dark|true",
         );
@@ -119,6 +122,7 @@ describe("ThemeProvider", () => {
         yield* play.expect(Locator.testId("theme-state")).toHaveText("system|north-pole|dark|true");
 
         yield* play.click(HtmlLocator.role("button", { name: "Dark" }));
+        yield* TestHost.settle;
         yield* play.expect(Locator.testId("theme-state")).toHaveText("dark|north-pole|dark|true");
         const storedAfterMode = yield* memory.service.read;
         expect(storedAfterMode.mode).toBe<ThemeMode>("dark");

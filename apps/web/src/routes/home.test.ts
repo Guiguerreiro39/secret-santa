@@ -148,6 +148,9 @@ describe("HomeRoutePage (/)", () => {
           yield* play
             .expect(Locator.text("Paste a valid Secret Santa List ID or /lists/… link."))
             .toExist();
+          yield* play
+            .expect(openInput)
+            .toHaveAttribute("aria-describedby", "inline-open-list-error");
 
           yield* play.type(
             openInput,

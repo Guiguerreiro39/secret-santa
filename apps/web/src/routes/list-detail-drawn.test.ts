@@ -249,7 +249,7 @@ describe("ListDetailRoutePage Draw, Spoiler Shield, Copy Reveal Link & Resend", 
           yield* play
             .expect(
               Locator.text(
-                "All 3 Participants will be matched in a single surprise cycle and emailed their private Reveal Link.",
+                "All 3 Participants will be assigned in a single surprise cycle and emailed their private Reveal Link.",
               ),
             )
             .toExist();
@@ -279,7 +279,7 @@ describe("ListDetailRoutePage Draw, Spoiler Shield, Copy Reveal Link & Resend", 
   );
 
   it.effect(
-    "supports per-row Spoiler Shield peek, Reveal All Pairings toggle, Copy Reveal Link, per-row Resend (including 429 cooldown), and bulk Resend",
+    "supports per-row Spoiler Shield peek, Reveal All Assignments toggle, Copy Reveal Link, per-row Resend (including 429 cooldown), and bulk Resend",
     () =>
       Effect.gen(function* () {
         let currentList: SecretSantaList = {
@@ -346,17 +346,17 @@ describe("ListDetailRoutePage Draw, Spoiler Shield, Copy Reveal Link & Resend", 
           yield* play.expect(Locator.testId("pairing-masked-p-sofia")).toExist();
           yield* play.expect(Locator.text("Buying for Mateus")).toBeAbsent();
 
-          // Per-row Reveal Pairing eye toggle reveals ONLY Clara's row
-          yield* play.click(HtmlLocator.role("button", { name: "Reveal pairing for Clara" }));
+          // Per-row Reveal Assignment eye toggle reveals ONLY Clara's row
+          yield* play.click(HtmlLocator.role("button", { name: "Reveal assignment for Clara" }));
           yield* play.expect(Locator.text("Buying for Mateus")).toExist();
           yield* play.expect(Locator.text("Buying for Sofia")).toBeAbsent();
 
           // Toggle back to hidden
-          yield* play.click(HtmlLocator.role("button", { name: "Hide pairing for Clara" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Hide assignment for Clara" }));
           yield* play.expect(Locator.text("Buying for Mateus")).toBeAbsent();
 
-          // Global Reveal All Pairings switch reveals every row, and turning off hides all again
-          const revealAllSwitch = HtmlLocator.role("switch", { name: "Reveal All Pairings" });
+          // Global Reveal All Assignments switch reveals every row, and turning off hides all again
+          const revealAllSwitch = HtmlLocator.role("switch", { name: "Reveal All Assignments" });
           yield* play.click(revealAllSwitch);
           yield* play.expect(Locator.text("Buying for Mateus")).toExist();
           yield* play.expect(Locator.text("Buying for Sofia")).toExist();
@@ -441,7 +441,7 @@ describe("ListDetailRoutePage Draw, Spoiler Shield, Copy Reveal Link & Resend", 
           yield* TestHost.settle;
 
           // Unmask all pairings on List A
-          yield* play.click(HtmlLocator.role("switch", { name: "Reveal All Pairings" }));
+          yield* play.click(HtmlLocator.role("switch", { name: "Reveal All Assignments" }));
           yield* play.expect(Locator.text("Buying for Mateus")).toExist();
 
           // Navigate to List B -> Spoiler Shield MUST be masked by default!
@@ -456,7 +456,7 @@ describe("ListDetailRoutePage Draw, Spoiler Shield, Copy Reveal Link & Resend", 
           // Navigate back to List A, peek Clara, lock list, then unlock -> Spoiler Shield MUST reset!
           yield* router.push(AppRoute.ListDetail({ params: { id: "list-draw" } }));
           yield* TestHost.settle;
-          yield* play.click(HtmlLocator.role("button", { name: "Reveal pairing for Clara" }));
+          yield* play.click(HtmlLocator.role("button", { name: "Reveal assignment for Clara" }));
           yield* play.expect(Locator.text("Buying for Mateus")).toExist();
 
           yield* play.click(HtmlLocator.role("button", { name: "Lock List" }));

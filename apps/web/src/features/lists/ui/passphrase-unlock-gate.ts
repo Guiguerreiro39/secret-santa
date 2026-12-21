@@ -225,7 +225,7 @@ const PassphraseUnlockGateNoDeps = Html.component({
             h.div.class("pt-1").children(
               Badge(h, {
                 variant: "outline",
-                className: "font-mono text-xs max-w-full truncate",
+                className: "font-mono text-xs normal-case tracking-normal max-w-full truncate",
               })
                 .attr("translate", "no")
                 .children(h.props.listId),

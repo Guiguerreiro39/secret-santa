@@ -1809,7 +1809,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
                         .root(
                           h.button
                             .attr("id", "reveal-all-pairings-switch")
-                            .attr("aria-label", "Reveal All Pairings")
+                            .attr("aria-label", "Reveal All Assignments")
                             .attr("aria-describedby", "spoiler-shield-warning")
                             .class(switchRootClass()),
                         )
@@ -1824,7 +1824,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
                     )
                     .children(
                       Icon(h, ShieldCheck, { className: "size-4 text-secondary shrink-0" }),
-                      "Reveal All Pairings",
+                      "Reveal All Assignments",
                     ),
                   h.p
                     .attr("id", "spoiler-shield-warning")
@@ -2105,7 +2105,7 @@ function renderDrawnParticipantRow(
           ),
         ),
 
-        // Per-row actions: Reveal Pairing, Copy Reveal Link, Resend Email
+        // Per-row actions: Reveal Assignment, Copy Reveal Link, Resend Email
         assignment
           ? h.div.class("flex flex-wrap items-center gap-2 min-w-0 max-w-full").children(
               Button(h, {
@@ -2122,12 +2122,12 @@ function renderDrawnParticipantRow(
                 .attr(
                   "aria-label",
                   isRevealed
-                    ? `Hide pairing for ${participant.name}`
-                    : `Reveal pairing for ${participant.name}`,
+                    ? `Hide assignment for ${participant.name}`
+                    : `Reveal assignment for ${participant.name}`,
                 )
                 .children(
                   Icon(h, isRevealed ? EyeOff : Eye, { className: "size-3.5" }),
-                  isRevealed ? "Hide Pairing" : "Reveal Pairing",
+                  isRevealed ? "Hide Assignment" : "Reveal Assignment",
                 ),
 
               Button(h, {

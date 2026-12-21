@@ -172,6 +172,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Alpha Family Secret Santa" }))
             .toExist();
+          yield* play.expect(Locator.text("Exchange Date: Dec 24, 2026")).toExist();
 
           // Copy Manage Link from header copies clean URL
           yield* play.click(HtmlLocator.role("button", { name: "Copy Manage Link" }));
@@ -287,6 +288,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           yield* play
             .expect(HtmlLocator.role("heading", { name: "Alpha Family Secret Santa" }))
             .toExist();
+          yield* play.expect(Locator.text("Exchange Date: Dec 24, 2026")).toExist();
           yield* play.expect(Locator.testId("manage-link-banner")).toExist();
 
           // ?created=1 is stripped from URL so reloading won't resurrect the one-time banner

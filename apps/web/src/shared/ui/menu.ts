@@ -11,9 +11,9 @@ export const menuPositionerClass = (className?: string): string => cn(POPOVER_RE
 
 export const menuPopupClass = (className?: string): string =>
   cn(
-    "min-w-56 rounded-2xl border border-outline-variant/60 bg-popover p-1.5 text-popover-foreground shadow-tactile outline-none",
-    "transition-[opacity,transform] duration-150 motion-reduce:transition-none",
-    "data-starting-style:opacity-0 data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:scale-95",
+    "min-w-56 rounded-2xl border border-outline-variant bg-popover p-1.5 text-popover-foreground shadow-lg outline-none",
+    "transition-[opacity,scale] duration-100 data-instant:transition-none motion-reduce:transition-none",
+    "data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:scale-95",
     className,
   );
 
@@ -25,7 +25,7 @@ export const menuItemClass = (className?: string): string =>
     "relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-popover-foreground outline-none select-none",
     "transition-[background-color,color] duration-100 motion-reduce:transition-none",
     "data-highlighted:bg-surface-container data-highlighted:text-on-surface",
-    "data-checked:bg-secondary-container/70 data-checked:text-on-secondary-container data-checked:font-semibold",
+    "data-checked:bg-secondary-container data-checked:text-on-secondary-container data-checked:font-semibold",
     "data-disabled:pointer-events-none data-disabled:opacity-50",
     className,
   );

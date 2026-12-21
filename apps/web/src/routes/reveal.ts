@@ -104,7 +104,7 @@ function friendlyRevealErrorMessage(tag: string, action: "load" | "unwrap") {
   if (tag === "ServiceUnavailableError") {
     return "The North Pole workshop is briefly busy. Please try again in a moment.";
   }
-  return "We couldn't reach your Secret Santa gift right now. Please check your connection and try again.";
+  return "We couldn’t reach your Secret Santa gift right now. Please check your connection and try again.";
 }
 
 function mapRevealFailure(
@@ -616,7 +616,7 @@ export const RevealRoutePageNoDeps = Html.component({
                   h,
                   Option.getOrElse(
                     model.errorMessage,
-                    () => "We couldn't reach your Secret Santa gift right now.",
+                    () => "We couldn’t reach your Secret Santa gift right now.",
                   ),
                   RevealMessage.ClickedRetryLoad(),
                 ),
@@ -676,7 +676,7 @@ export const RevealRoutePageNoDeps = Html.component({
                     Option.isSome(model.unwrapError) &&
                       Alert(h, {
                         variant: "destructive",
-                        title: "Couldn't unwrap just yet",
+                        title: "Couldn’t unwrap just yet",
                         className: "text-left",
                         children: model.unwrapError.value,
                       }),
@@ -698,7 +698,7 @@ export const RevealRoutePageNoDeps = Html.component({
                         ),
                         h.p
                           .class("text-body-sm text-on-surface-variant")
-                          .children("Tap when you're ready to see who you're buying for."),
+                          .children("Tap when you’re ready to see who you’re buying for."),
                       ),
 
                     // Revealed / Revisit actions

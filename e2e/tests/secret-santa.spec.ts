@@ -100,6 +100,13 @@ async function selectThemeMode(
   } else {
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   }
+  await expect(page.locator("html")).not.toHaveClass(/\btheme-switching\b/);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
 }
 
 async function addDraftParticipant(page: Page, participant: ParticipantFixture): Promise<void> {
@@ -339,17 +346,19 @@ test.describe("Family Secret Santa end-to-end journey", () => {
         await expect(organizerPage.locator('[data-testid^="pairing-revealed-"]')).toHaveCount(0);
 
         await organizerPage
-          .getByRole("button", { name: `Reveal pairing for ${unwrappingGiver.name}` })
+          .getByRole("button", { name: `Reveal assignment for ${unwrappingGiver.name}` })
           .click();
         await expect(organizerPage.locator('[data-testid^="pairing-revealed-"]')).toHaveCount(1);
         await expect(organizerPage.locator('[data-testid^="pairing-masked-"]')).toHaveCount(2);
         await organizerPage
-          .getByRole("button", { name: `Hide pairing for ${unwrappingGiver.name}` })
+          .getByRole("button", { name: `Hide assignment for ${unwrappingGiver.name}` })
           .click();
         await expect(organizerPage.locator('[data-testid^="pairing-revealed-"]')).toHaveCount(0);
 
         // Reveal All + prove single unbroken 3-node Hamiltonian cycle (no self-draws, no 2-cycles)
-        const revealAllSwitch = organizerPage.getByRole("switch", { name: "Reveal All Pairings" });
+        const revealAllSwitch = organizerPage.getByRole("switch", {
+          name: "Reveal All Assignments",
+        });
         await revealAllSwitch.click();
         await expect(organizerPage.locator('[data-testid^="pairing-revealed-"]')).toHaveCount(3);
 

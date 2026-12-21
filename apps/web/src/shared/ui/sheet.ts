@@ -19,7 +19,7 @@ export const sheetViewportClass = (className?: string): string =>
   cn("fixed inset-0 flex overflow-hidden", className);
 
 export const sheetPopupVariants = cva(
-  "relative flex flex-col gap-4 border-outline-variant/60 bg-card p-6 text-card-foreground shadow-tactile outline-none overscroll-contain transition-[transform,opacity] duration-200 motion-reduce:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0",
+  "relative flex flex-col gap-4 border-outline-variant/60 bg-card p-6 text-card-foreground shadow-tactile outline-none overscroll-contain transition-[translate,opacity] duration-200 motion-reduce:transition-none data-starting-style:opacity-0 data-ending-style:opacity-0",
   {
     variants: {
       side: {

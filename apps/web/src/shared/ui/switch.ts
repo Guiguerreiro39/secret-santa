@@ -17,8 +17,8 @@ export function switchRootClass(className?: string): string {
 
 export function switchThumbClass(className?: string): string {
   return cn(
-    "pointer-events-none block size-4 rounded-full bg-surface-container-lowest shadow-xs",
-    "transition-transform duration-150 motion-reduce:transition-none",
+    "pointer-events-none block size-4 rounded-full bg-surface-container-lowest dark:bg-on-surface dark:data-checked:bg-primary-foreground shadow-xs",
+    "transition-[translate,background-color] duration-150 motion-reduce:transition-none",
     "data-checked:translate-x-5 data-unchecked:translate-x-0",
     className,
   );

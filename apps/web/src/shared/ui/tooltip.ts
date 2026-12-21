@@ -11,7 +11,7 @@ export const tooltipPositionerClass = (className?: string): string => cn(POPOVER
 export const tooltipPopupClass = (className?: string): string =>
   cn(
     "rounded-xl bg-inverse-surface px-3 py-1.5 text-xs font-medium text-inverse-on-surface shadow-md",
-    "transition-[opacity,transform] duration-150 motion-reduce:transition-none",
+    "transition-[opacity,scale] duration-150 motion-reduce:transition-none",
     "data-starting-style:opacity-0 data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:scale-95",
     className,
   );

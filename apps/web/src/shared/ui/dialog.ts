@@ -28,7 +28,7 @@ export function dialogViewportClass(className?: string): string {
 export function dialogPopupClass(className?: string): string {
   return cn(
     "relative w-full max-w-lg rounded-2xl border border-outline-variant/50 bg-card p-6 text-card-foreground shadow-tactile outline-none overscroll-contain space-y-4",
-    "transition-[opacity,transform] duration-150 motion-reduce:transition-none",
+    "transition-[opacity,scale] duration-150 motion-reduce:transition-none",
     "data-starting-style:opacity-0 data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:scale-95",
     className,
   );

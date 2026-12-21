@@ -38,7 +38,7 @@ export function NotFoundView<Msg>(h: Html.H<Msg>, options: NotFoundViewOptions =
                 .class("text-body-md text-on-surface-variant text-pretty")
                 .children(
                   missingPath
-                    ? `Even Rudolph couldn't spot a page at ${missingPath}. Double-check your link or sleigh back to the North Pole.`
+                    ? `Even Rudolph couldn’t spot a page at ${missingPath}. Double-check your link or sleigh back to the North Pole.`
                     : "This holiday page has drifted away or been retired after the gift exchange.",
                 ),
             ),
