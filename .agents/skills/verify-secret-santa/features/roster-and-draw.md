@@ -7,7 +7,7 @@ On an unlocked Draft Secret Santa List, the Organizer adds at least 3 Participan
 - `draft-add-participants`: Add Participants via `data-testid="add-participant-form"` until the 3-participant readiness threshold unlocks `Draw & Send Emails`.
 - `draw-and-dispatch`: Confirm `Confirm Draw & Send` in the AlertDialog to transition the list to `Drawn` and enqueue `send_reveal_invite` jobs.
 - `mailpit-delivery`: Deliver 3 festive HTML + text emails to Mailpit with valid `/reveal/:token` links and zero recipient-name leakage.
-- `spoiler-shield`: Keep all pairings masked (`Hidden behind Spoiler Shield`) by default, toggle individual rows (`Reveal pairing for <Name>`), and toggle `Reveal All Pairings`.
+- `spoiler-shield`: Keep all Assignments masked (`Hidden behind Spoiler Shield`) by default, toggle individual rows (`Reveal pairing for <Name>`), and toggle `Reveal All Pairings`.
 
 ## How to get to it (user POV)
 

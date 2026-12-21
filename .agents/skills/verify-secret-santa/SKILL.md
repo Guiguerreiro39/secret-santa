@@ -85,6 +85,7 @@ Proof artifacts are written to `.verification/evidence/<run-id>/` (gitignored vi
 - `model-check.txt` — output of `docs/models/secret-santa.tla.ts` bounded BFS check.
 - `playwright.log` — full Playwright E2E stdout/stderr and pass/fail counts.
 - `screenshots/` — full-page desktop (`1280x800`) and mobile (`390x844`) captures in both **Snowy Morning** (light) and **Christmas Eve Hearth** (dark) themes across landing, drawn workspace, sealed reveal, unwrapped reveal, passphrase unlock gate, and revoked-link screen.
+- `logs/` — captured `api.log`, `worker.log`, and `web.log` copied from `.verification/run/logs/` during `cleanup`.
 
 ### Proof standards
 - Exercise real browser user journeys and real SMTP delivery through BullMQ + Mailpit (never internal setters or test-only bypass endpoints).

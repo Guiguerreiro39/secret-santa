@@ -5,7 +5,7 @@
 - **Backend (`apps/api`, `@secret-santa/api`):** Hono + Zod OpenAPI 3.1 + Drizzle ORM (PostgreSQL 17 / lazy PGlite) + BullMQ + Nodemailer. Follow [`apps/api/AGENTS.md`](./apps/api/AGENTS.md) and [`apps/api/CODING_STANDARDS.md`](./apps/api/CODING_STANDARDS.md).
 - **Frontend (`apps/web`, `@secret-santa/web`):** Zero-React Effect v4 + `@effect/ui` SSR + Tailwind CSS v4 + Biome. Follow [`apps/web/AGENTS.md`](./apps/web/AGENTS.md), [`apps/web/CODING_STANDARDS.md`](./apps/web/CODING_STANDARDS.md), and [`DESIGN.md`](./DESIGN.md).
 - **End-to-End Suite (`e2e/`, `@secret-santa/e2e`):** Full-stack Playwright + Mailpit tests (`pnpm test:e2e`).
-- **Docker Compose (`docker-compose.yml`):** Local PostgreSQL 17 (`:5432`), Redis 7 (`:6379`), Mailpit (`:1025` SMTP / `:8025` HTTP API & UI), plus `migrate`, `api` (`:9999`), `worker` (`:9091`), and `web` (`:3000`).
+- **Docker Compose (`docker-compose.yml`):** Local PostgreSQL 17 (`:5432`), Redis 7 (`:6379`), Mailpit (`:1025` SMTP / `:8025` HTTP API & UI), plus `migrate`, `api` (`:9999`), `worker` (internal health/metrics `:9091`), and `web` (`:3000`).
 
 ## Core Commands & Quality Gates
 

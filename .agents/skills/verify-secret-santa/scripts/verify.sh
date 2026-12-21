@@ -27,6 +27,9 @@ REDIS_URL="${REDIS_URL:-redis://localhost:${REDIS_PORT}}"
 APP_SECRET="${APP_SECRET:-verify-secret-santa-local-production-key-32chars}"
 APP_PUBLIC_URL="http://localhost:${WEB_PORT}"
 
+OWNED_RUN=0
+ALL_CLEANUP_INFRA_FLAG=""
+
 usage() {
   cat <<'EOF'
 Usage: verify.sh <command> [options]
@@ -36,7 +39,7 @@ Commands:
   doctor                         Read-only health, readiness, OpenAPI, SSR, and Mailpit verification
   drive                          Run doctor, HTTP probes, bounded model check, and Playwright E2E with evidence capture
   cleanup [--keep-infra|--stop-infra]  Stop launched PIDs and remove scratch run dir (preserves .verification/evidence/)
-  all [--skip-build] [--keep-infra|--stop-infra]  Run launch -> doctor -> drive -> cleanup (with EXIT trap)
+  all [--skip-build] [--keep-infra|--stop-infra]  Run launch -> doctor -> drive -> cleanup (with safe EXIT trap)
 EOF
 }
 
@@ -53,19 +56,41 @@ is_port_listening() {
   local port="$1"
   node -e '
     const net = require("node:net");
-    const socket = net.connect({ host: "127.0.0.1", port: Number(process.argv[1]) });
-    socket.on("connect", () => { socket.destroy(); process.exit(0); });
-    socket.on("error", () => { process.exit(1); });
+    const port = Number(process.argv[1]);
+    const checkHost = (host) =>
+      new Promise((resolve) => {
+        const socket = net.connect({ host, port });
+        socket.setTimeout(1000);
+        const finish = (open) => {
+          socket.destroy();
+          resolve(open);
+        };
+        socket.once("connect", () => finish(true));
+        socket.once("timeout", () => finish(false));
+        socket.once("error", () => finish(false));
+      });
+    Promise.all([checkHost("127.0.0.1"), checkHost("::1")]).then((results) => {
+      process.exit(results.some(Boolean) ? 0 : 1);
+    });
   ' "$port" >/dev/null 2>&1
+}
+
+pid_is_alive() {
+  local pid="$1"
+  kill -0 "$pid" 2>/dev/null
 }
 
 wait_for_http_200() {
   local name="$1"
   local url="$2"
   local timeout_s="${3:-45}"
+  local watch_pid="${4:-}"
   local elapsed=0
 
   while (( elapsed < timeout_s )); do
+    if [[ -n "$watch_pid" ]] && ! pid_is_alive "$watch_pid"; then
+      fail "${name} process (PID ${watch_pid}) exited before becoming ready. Check logs in ${LOG_DIR}."
+    fi
     if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
       return 0
     fi
@@ -74,11 +99,6 @@ wait_for_http_200() {
   done
 
   fail "Timed out after ${timeout_s}s waiting for ${name} at ${url}"
-}
-
-pid_is_alive() {
-  local pid="$1"
-  kill -0 "$pid" 2>/dev/null
 }
 
 stop_pid_file() {
@@ -110,6 +130,18 @@ load_state_if_present() {
   if [[ -f "$STATE_FILE" ]]; then
     # shellcheck disable=SC1090
     source "$STATE_FILE"
+  fi
+}
+
+cleanup_owned_run() {
+  if (( OWNED_RUN == 0 )); then
+    return 0
+  fi
+  OWNED_RUN=0
+  if [[ -n "$ALL_CLEANUP_INFRA_FLAG" ]]; then
+    cmd_cleanup "$ALL_CLEANUP_INFRA_FLAG"
+  else
+    cmd_cleanup
   fi
 }
 
@@ -161,18 +193,18 @@ cmd_launch() {
     [[ -f "${REPO_ROOT}/apps/web/dist/server/index.js" ]] || fail "Missing apps/web/dist/server/index.js (remove --skip-build)"
   fi
 
-  log "Applying PostgreSQL migrations..."
-  DATABASE_URL="$DATABASE_URL" \
-  APP_SECRET="$APP_SECRET" \
-  APP_PUBLIC_URL="$APP_PUBLIC_URL" \
-  REDIS_URL="$REDIS_URL" \
-  EMAIL_PROVIDER="smtp" \
-  SMTP_HOST="localhost" \
-  SMTP_PORT="$MAILPIT_SMTP_PORT" \
-  SMTP_SECURE="false" \
-  SMTP_FROM="Secret Santa <santa@northpole.local>" \
-  NODE_ENV="production" \
-  pnpm db:migrate
+  local api_env=(
+    "NODE_ENV=production"
+    "DATABASE_URL=${DATABASE_URL}"
+    "REDIS_URL=${REDIS_URL}"
+    "APP_SECRET=${APP_SECRET}"
+    "APP_PUBLIC_URL=${APP_PUBLIC_URL}"
+    "EMAIL_PROVIDER=smtp"
+    "SMTP_HOST=localhost"
+    "SMTP_PORT=${MAILPIT_SMTP_PORT}"
+    "SMTP_SECURE=false"
+    "SMTP_FROM=Secret Santa <santa@northpole.local>"
+  )
 
   mkdir -p "$PID_DIR" "$LOG_DIR"
   cat >"$STATE_FILE" <<EOF
@@ -183,62 +215,53 @@ MAILPIT_SMTP_PORT=${MAILPIT_SMTP_PORT}
 MAILPIT_HTTP_PORT=${MAILPIT_HTTP_PORT}
 INFRA_STARTED_BY_US=${infra_started_by_us}
 EOF
+  OWNED_RUN=1
+
+  # If launch fails midway during direct invocation, tear down what we just started.
+  local launch_succeeded=0
+  trap 'if (( launch_succeeded == 0 )); then cleanup_owned_run; fi' ERR
+
+  log "Applying PostgreSQL migrations..."
+  env "${api_env[@]}" pnpm db:migrate
 
   log "Starting built API server on port ${API_PORT}..."
   (
     cd "${REPO_ROOT}/apps/api"
-    NODE_ENV="production" \
-    PORT="$API_PORT" \
-    DATABASE_URL="$DATABASE_URL" \
-    REDIS_URL="$REDIS_URL" \
-    APP_SECRET="$APP_SECRET" \
-    APP_PUBLIC_URL="$APP_PUBLIC_URL" \
-    EMAIL_PROVIDER="smtp" \
-    SMTP_HOST="localhost" \
-    SMTP_PORT="$MAILPIT_SMTP_PORT" \
-    SMTP_SECURE="false" \
-    SMTP_FROM="Secret Santa <santa@northpole.local>" \
-    WORKER_EMBEDDED="false" \
-    exec node ./dist/src/index.js
+    exec env "${api_env[@]}" PORT="$API_PORT" WORKER_EMBEDDED="false" node ./dist/src/index.js
   ) >"${LOG_DIR}/api.log" 2>&1 &
-  echo $! >"${PID_DIR}/api.pid"
+  local api_pid=$!
+  echo "$api_pid" >"${PID_DIR}/api.pid"
 
   log "Starting built BullMQ worker (metrics port ${WORKER_METRICS_PORT})..."
   (
     cd "${REPO_ROOT}/apps/api"
-    NODE_ENV="production" \
-    DATABASE_URL="$DATABASE_URL" \
-    REDIS_URL="$REDIS_URL" \
-    APP_SECRET="$APP_SECRET" \
-    APP_PUBLIC_URL="$APP_PUBLIC_URL" \
-    EMAIL_PROVIDER="smtp" \
-    SMTP_HOST="localhost" \
-    SMTP_PORT="$MAILPIT_SMTP_PORT" \
-    SMTP_SECURE="false" \
-    SMTP_FROM="Secret Santa <santa@northpole.local>" \
-    WORKER_METRICS_PORT="$WORKER_METRICS_PORT" \
-    exec node ./dist/src/worker.js
+    exec env "${api_env[@]}" WORKER_METRICS_PORT="$WORKER_METRICS_PORT" node ./dist/src/worker.js
   ) >"${LOG_DIR}/worker.log" 2>&1 &
-  echo $! >"${PID_DIR}/worker.pid"
+  local worker_pid=$!
+  echo "$worker_pid" >"${PID_DIR}/worker.pid"
 
   log "Starting built Web SSR server on port ${WEB_PORT}..."
   (
     cd "${REPO_ROOT}/apps/web"
-    NODE_ENV="production" \
-    HOST="127.0.0.1" \
-    PORT="$WEB_PORT" \
-    API_INTERNAL_URL="http://127.0.0.1:${API_PORT}" \
-    SSR_RENDER_BUDGET_MS="500" \
-    exec node ./dist/server/index.js
+    exec env \
+      NODE_ENV="production" \
+      HOST="127.0.0.1" \
+      PORT="$WEB_PORT" \
+      API_INTERNAL_URL="http://127.0.0.1:${API_PORT}" \
+      SSR_RENDER_BUDGET_MS="500" \
+      node ./dist/server/index.js
   ) >"${LOG_DIR}/web.log" 2>&1 &
-  echo $! >"${PID_DIR}/web.pid"
+  local web_pid=$!
+  echo "$web_pid" >"${PID_DIR}/web.pid"
 
-  wait_for_http_200 "API /health" "http://127.0.0.1:${API_PORT}/health" 30
-  wait_for_http_200 "API /ready" "http://127.0.0.1:${API_PORT}/ready" 30
-  wait_for_http_200 "Worker /health" "http://127.0.0.1:${WORKER_METRICS_PORT}/health" 30
-  wait_for_http_200 "Web /health" "http://127.0.0.1:${WEB_PORT}/health" 30
+  wait_for_http_200 "API /health" "http://127.0.0.1:${API_PORT}/health" 30 "$api_pid"
+  wait_for_http_200 "API /ready" "http://127.0.0.1:${API_PORT}/ready" 30 "$api_pid"
+  wait_for_http_200 "Worker /health" "http://127.0.0.1:${WORKER_METRICS_PORT}/health" 30 "$worker_pid"
+  wait_for_http_200 "Web /health" "http://127.0.0.1:${WEB_PORT}/health" 30 "$web_pid"
   wait_for_http_200 "Mailpit API" "http://127.0.0.1:${MAILPIT_HTTP_PORT}/api/v1/messages" 30
 
+  launch_succeeded=1
+  trap - ERR
   log "All services ready: web=http://localhost:${WEB_PORT} api=http://localhost:${API_PORT} worker=http://localhost:${WORKER_METRICS_PORT} mailpit=http://localhost:${MAILPIT_HTTP_PORT}"
 }
 
@@ -297,17 +320,21 @@ cmd_drive() {
   local evidence_dir="${EVIDENCE_ROOT}/${run_id}"
   mkdir -p "${evidence_dir}/screenshots"
 
+  if [[ -f "$STATE_FILE" ]]; then
+    printf 'LAST_EVIDENCE_DIR=%s\n' "$evidence_dir" >>"$STATE_FILE"
+  fi
+
   log "Running doctor pre-flight..."
-  cmd_doctor | tee "${evidence_dir}/probes.txt"
+  cmd_doctor 2>&1 | tee "${evidence_dir}/probes.txt"
 
   log "Running bounded state-machine model check..."
-  node --experimental-strip-types docs/models/secret-santa.tla.ts | tee "${evidence_dir}/model-check.txt"
+  node --experimental-strip-types docs/models/secret-santa.tla.ts 2>&1 | tee "${evidence_dir}/model-check.txt"
 
   log "Running Playwright E2E suite against http://localhost:${WEB_PORT} and Mailpit http://localhost:${MAILPIT_HTTP_PORT}..."
   E2E_BASE_URL="http://localhost:${WEB_PORT}" \
   E2E_MAILPIT_URL="http://localhost:${MAILPIT_HTTP_PORT}" \
   E2E_EVIDENCE_DIR="${evidence_dir}/screenshots" \
-  pnpm test:e2e | tee "${evidence_dir}/playwright.log"
+  pnpm test:e2e 2>&1 | tee "${evidence_dir}/playwright.log"
 
   log "Verification drive passed! Evidence preserved at: ${evidence_dir}"
 }
@@ -330,8 +357,9 @@ cmd_cleanup() {
   stop_pid_file "api"
 
   if [[ -d "$LOG_DIR" ]]; then
-    mkdir -p "${EVIDENCE_ROOT}/last-run-logs"
-    cp -f "${LOG_DIR}/"*.log "${EVIDENCE_ROOT}/last-run-logs/" 2>/dev/null || true
+    local target_logs_dir="${LAST_EVIDENCE_DIR:-${EVIDENCE_ROOT}/last-run}/logs"
+    mkdir -p "$target_logs_dir"
+    cp -f "${LOG_DIR}/"*.log "$target_logs_dir/" 2>/dev/null || true
   fi
 
   rm -rf "$RUN_DIR"
@@ -351,16 +379,6 @@ cmd_cleanup() {
   log "Cleanup complete. Evidence directory untouched: ${EVIDENCE_ROOT}"
 }
 
-ALL_CLEANUP_INFRA_FLAG=""
-
-cleanup_all_trap() {
-  if [[ -n "$ALL_CLEANUP_INFRA_FLAG" ]]; then
-    cmd_cleanup "$ALL_CLEANUP_INFRA_FLAG"
-  else
-    cmd_cleanup
-  fi
-}
-
 cmd_all() {
   local skip_build=0
   ALL_CLEANUP_INFRA_FLAG=""
@@ -373,13 +391,12 @@ cmd_all() {
     shift
   done
 
-  trap cleanup_all_trap EXIT
+  trap cleanup_owned_run EXIT
   if (( skip_build == 1 )); then
     cmd_launch --skip-build
   else
     cmd_launch
   fi
-  cmd_doctor
   cmd_drive
 }
 
