@@ -84,9 +84,31 @@ export type CompleteDeliveryInput
     readonly error: string;
   };
 
+export interface RevealContextRecord {
+  readonly assignmentId: string;
+  readonly listId: string;
+  readonly listName: string;
+  readonly exchangeDate: string | null;
+  readonly budget: string | null;
+  readonly description: string | null;
+  readonly giverId: string;
+  readonly giverName: string;
+  readonly recipientId: string;
+  readonly recipientName: string;
+  readonly recipientGiftHint: string | null;
+  readonly revealedAt: Date | null;
+}
+
+export interface MarkRevealedResult {
+  readonly context: RevealContextRecord & { readonly revealedAt: Date };
+  readonly justRevealed: boolean;
+}
+
 export interface AssignmentsRepositoryPort {
   listByListId: (listId: string) => Promise<AssignmentRecord[]>;
   findByGiver: (listId: string, participantId: string) => Promise<AssignmentRecord | null>;
+  findRevealContextByTokenHash: (tokenHash: string) => Promise<RevealContextRecord | null>;
+  markRevealedByTokenHash: (tokenHash: string, revealedAt: Date) => Promise<MarkRevealedResult | null>;
   drawList: (input: DrawListInput) => Promise<DrawListResult>;
   prepareParticipantResend: (
     input: PrepareParticipantResendInput,

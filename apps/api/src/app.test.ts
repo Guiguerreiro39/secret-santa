@@ -149,6 +149,8 @@ describe("createApp global middleware stack", () => {
       assignmentsRepo: {
         listByListId: async () => [],
         findByGiver: async () => null,
+        findRevealContextByTokenHash: async () => null,
+        markRevealedByTokenHash: async () => null,
         drawList: async () => { throw new Error("unused"); },
         prepareParticipantResend: async () => { throw new Error("unused"); },
         prepareBulkResend: async () => { throw new Error("unused"); },
@@ -253,6 +255,8 @@ describe("createApp global middleware stack", () => {
       assignmentsRepo: {
         listByListId: async () => [],
         findByGiver: async () => null,
+        findRevealContextByTokenHash: async () => null,
+        markRevealedByTokenHash: async () => null,
         drawList: async () => { throw new Error("unused"); },
         prepareParticipantResend: async () => { throw new Error("unused"); },
         prepareBulkResend: async () => { throw new Error("unused"); },

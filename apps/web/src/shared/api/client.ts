@@ -20,6 +20,7 @@ import {
   type GetList200,
   type GetParticipantRevealLink200,
   type GetReady200,
+  type GetReveal200,
   type GetRoot200,
   type LockList200,
   make as makeGeneratedClient,
@@ -30,6 +31,7 @@ import {
   type SecretSantaApiClient,
   type UnlockList200,
   type UnlockListRequestJson,
+  type UnwrapReveal200,
   type UpdateList200,
   type UpdateListRequestJson,
   type UpdateParticipant200,
@@ -82,6 +84,19 @@ export const SecretSantaListSchema = Schema.Struct({
   updatedAt: Schema.String,
 });
 export type SecretSantaList = typeof SecretSantaListSchema.Type;
+
+export const RevealDataSchema = Schema.Struct({
+  listName: Schema.String,
+  exchangeDate: Schema.NullOr(Schema.String),
+  budget: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String),
+  giverName: Schema.String,
+  revealed: Schema.Boolean,
+  revealedAt: Schema.NullOr(Schema.String),
+  recipientName: Schema.NullOr(Schema.String),
+  recipientGiftHint: Schema.NullOr(Schema.String),
+});
+export type RevealData = typeof RevealDataSchema.Type;
 
 type RawClient = SecretSantaApiClient;
 
@@ -210,6 +225,14 @@ export interface ApiClientShape {
     WithOptionalResponse<GetParticipantRevealLink200, Config>,
     OpError<"getParticipantRevealLink">
   >;
+  readonly getReveal: <Config extends OperationConfig | undefined = undefined>(
+    token: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<GetReveal200, Config>, OpError<"getReveal">>;
+  readonly unwrapReveal: <Config extends OperationConfig | undefined = undefined>(
+    token: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<UnwrapReveal200, Config>, OpError<"unwrapReveal">>;
 }
 
 function makeApiClient(
@@ -295,6 +318,18 @@ function makeApiClient(
       wrapApiEffect(
         raw.getParticipantRevealLink(id, participantId, options),
         "GET /api/v1/lists/:id/participants/:participantId/reveal-link",
+        unauthorizedHandler,
+      ) as never,
+    getReveal: (token, options) =>
+      wrapApiEffect(
+        raw.getReveal(token, options),
+        "GET /api/v1/reveal/:token",
+        unauthorizedHandler,
+      ) as never,
+    unwrapReveal: (token, options) =>
+      wrapApiEffect(
+        raw.unwrapReveal(token, options),
+        "POST /api/v1/reveal/:token/unwrap",
         unauthorizedHandler,
       ) as never,
   };

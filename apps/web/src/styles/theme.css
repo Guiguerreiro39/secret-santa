@@ -432,6 +432,26 @@
   }
 }
 
+@keyframes gift-idle-wobble {
+  0%,
+  72%,
+  100% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  78% {
+    transform: rotate(-2.4deg) translate3d(0, -2px, 0);
+  }
+  84% {
+    transform: rotate(2.4deg) translate3d(0, -3px, 0);
+  }
+  90% {
+    transform: rotate(-1.5deg) translate3d(0, -1px, 0);
+  }
+  95% {
+    transform: rotate(1deg) translate3d(0, 0, 0);
+  }
+}
+
 @keyframes gift-wiggle {
   0%,
   100% {
@@ -451,6 +471,21 @@
   }
 }
 
+@keyframes gift-bow-untie {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(0, -10px, 0) scale(1.16, 0.88);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(0, -18px, 0) scale(1.24, 0.72);
+    opacity: 0;
+  }
+}
+
 @keyframes gift-lid-pop {
   0% {
     transform: translate3d(0, 0, 0) rotate(0deg);
@@ -463,6 +498,21 @@
   100% {
     transform: translate3d(-14px, -38px, 0) rotate(-12deg);
     opacity: 0.94;
+  }
+}
+
+@keyframes gift-sparkle-burst {
+  0% {
+    transform: translate3d(0, 16px, 0) scale(0.35);
+    opacity: 0;
+  }
+  40% {
+    transform: translate3d(0, -6px, 0) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -12px, 0) scale(1);
+    opacity: 0.92;
   }
 }
 
@@ -536,7 +586,18 @@
   }
 }
 
+@utility animate-gift-idle {
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: gift-idle-wobble 3.4s var(--ease-storybook) infinite;
+  }
+}
+
 @utility animate-gift-wiggle {
+  transform-box: fill-box;
+  transform-origin: 50% 85%;
   animation: gift-wiggle 550ms var(--ease-storybook) both;
 
   @media (prefers-reduced-motion: reduce) {
@@ -544,12 +605,42 @@
   }
 }
 
+@utility animate-gift-bow-untie {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: gift-bow-untie 420ms var(--ease-storybook) 480ms both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 @utility animate-gift-lid-pop {
+  transform-box: fill-box;
+  transform-origin: left bottom;
   animation: gift-lid-pop 600ms var(--ease-spring) 550ms both;
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
     transform: translate3d(-14px, -38px, 0) rotate(-12deg);
+  }
+}
+
+@utility gift-lid-open {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  transform: translate3d(-14px, -38px, 0) rotate(-12deg);
+  opacity: 0.94;
+}
+
+@utility animate-gift-sparkles {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: gift-sparkle-burst 750ms var(--ease-storybook) 620ms both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: gift-reveal-fade var(--motion-fast) ease-out both;
   }
 }
 
@@ -559,4 +650,8 @@
   @media (prefers-reduced-motion: reduce) {
     animation: gift-reveal-fade var(--motion-fast) ease-out both;
   }
+}
+
+@utility animate-gift-reveal-immediate {
+  animation: gift-reveal-fade var(--motion-base) var(--ease-storybook) both;
 }

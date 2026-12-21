@@ -13,6 +13,9 @@ import { z } from "zod";
 
 import { buildRevealUrl, renderRevealInviteEmail } from "@/core/email/templates";
 import { defineJob } from "@/core/ports/queue";
+import { listRealtimeTopic } from "@/core/realtime/topics";
+
+export { listRealtimeTopic };
 
 const MAX_ERROR_MESSAGE_LENGTH = 300;
 
@@ -48,10 +51,6 @@ class UnrecoverableEmailDeliveryError extends Error {
     super(message, { cause });
     this.name = "UnrecoverableError";
   }
-}
-
-export function listRealtimeTopic(listId: string): string {
-  return `lists:${listId}`;
 }
 
 function sanitizeEmailError(err: unknown): string {

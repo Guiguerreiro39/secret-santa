@@ -138,6 +138,8 @@ function createInertAssignmentsRepo(): AssignmentsRepositoryPort {
   return {
     listByListId: async () => unsupportedStub("assignmentsRepo.listByListId"),
     findByGiver: async () => unsupportedStub("assignmentsRepo.findByGiver"),
+    findRevealContextByTokenHash: async () => unsupportedStub("assignmentsRepo.findRevealContextByTokenHash"),
+    markRevealedByTokenHash: async () => unsupportedStub("assignmentsRepo.markRevealedByTokenHash"),
     drawList: async () => unsupportedStub("assignmentsRepo.drawList"),
     prepareParticipantResend: async () => unsupportedStub("assignmentsRepo.prepareParticipantResend"),
     prepareBulkResend: async () => unsupportedStub("assignmentsRepo.prepareBulkResend"),

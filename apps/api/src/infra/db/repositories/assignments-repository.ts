@@ -4,13 +4,15 @@ import type {
   CompleteDeliveryInput,
   DrawListInput,
   DrawListResult,
+  MarkRevealedResult,
   PrepareBulkResendInput,
   PrepareBulkResendResult,
   PrepareParticipantResendInput,
   PrepareParticipantResendResult,
+  RevealContextRecord,
 } from "@/core/ports/assignments-repository";
 import type { AppDatabase } from "@/infra/db/client";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { ConflictError, NotFoundError } from "@/core/errors";
 import { normalizeDbError } from "@/infra/db/errors";
@@ -70,6 +72,62 @@ async function requireDrawnList(tx: DbTransaction, listId: string): Promise<void
   }
 }
 
+async function selectRevealContext(
+  executor: Pick<AppDatabase, "select">,
+  tokenHash: string,
+): Promise<RevealContextRecord | null> {
+  const [row] = await executor
+    .select({
+      assignmentId: assignments.id,
+      listId: secretSantaLists.id,
+      listName: secretSantaLists.name,
+      exchangeDate: secretSantaLists.exchangeDate,
+      budget: secretSantaLists.budget,
+      description: secretSantaLists.description,
+      giverId: assignments.giverId,
+      recipientId: assignments.recipientId,
+      revealedAt: assignments.revealedAt,
+    })
+    .from(assignments)
+    .innerJoin(secretSantaLists, eq(assignments.listId, secretSantaLists.id))
+    .where(and(eq(assignments.revealTokenHash, tokenHash), eq(secretSantaLists.status, "drawn")))
+    .limit(1);
+
+  if (!row) {
+    return null;
+  }
+
+  const pair = await executor
+    .select({
+      id: participants.id,
+      name: participants.name,
+      giftHint: participants.giftHint,
+    })
+    .from(participants)
+    .where(inArray(participants.id, [row.giverId, row.recipientId]));
+
+  const giver = pair.find(p => p.id === row.giverId);
+  const recipient = pair.find(p => p.id === row.recipientId);
+  if (!giver || !recipient) {
+    return null;
+  }
+
+  return {
+    assignmentId: row.assignmentId,
+    listId: row.listId,
+    listName: row.listName,
+    exchangeDate: row.exchangeDate,
+    budget: row.budget,
+    description: row.description,
+    giverId: row.giverId,
+    giverName: giver.name,
+    recipientId: row.recipientId,
+    recipientName: recipient.name,
+    recipientGiftHint: recipient.giftHint,
+    revealedAt: row.revealedAt,
+  };
+}
+
 export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
   constructor(private readonly db: AppDatabase) {}
 
@@ -89,6 +147,50 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
       .limit(1);
 
     return row ?? null;
+  }
+
+  async findRevealContextByTokenHash(tokenHash: string): Promise<RevealContextRecord | null> {
+    return selectRevealContext(this.db, tokenHash);
+  }
+
+  async markRevealedByTokenHash(
+    tokenHash: string,
+    revealedAt: Date,
+  ): Promise<MarkRevealedResult | null> {
+    try {
+      return await this.db.transaction(async (tx) => {
+        // Atomic conditional stamp guarantees only the first concurrent caller transitions NULL -> timestamp.
+        const [newlyRevealed] = await tx
+          .update(assignments)
+          .set({
+            revealedAt,
+            updatedAt: revealedAt,
+          })
+          .where(
+            and(
+              eq(assignments.revealTokenHash, tokenHash),
+              isNull(assignments.revealedAt),
+            ),
+          )
+          .returning({ id: assignments.id });
+
+        const context = await selectRevealContext(tx, tokenHash);
+        if (!context || context.revealedAt === null) {
+          return null;
+        }
+
+        return {
+          context: {
+            ...context,
+            revealedAt: context.revealedAt,
+          },
+          justRevealed: newlyRevealed !== undefined,
+        };
+      });
+    }
+    catch (err) {
+      throw normalizeDbError(err);
+    }
   }
 
   async drawList(input: DrawListInput): Promise<DrawListResult> {

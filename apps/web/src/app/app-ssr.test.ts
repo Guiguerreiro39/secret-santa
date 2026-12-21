@@ -148,4 +148,44 @@ describe("App SSR & hydration invariants", () => {
         ),
       ),
   );
+
+  it.effect(
+    "hydrates standalone /reveal/:token cleanly with zero SsrError invariants, noindex meta, and no organizer nav",
+    () =>
+      Effect.gen(function* () {
+        const result = yield* ssr(App, Router.props(AppRoute));
+
+        expect(result.html).toContain('aria-busy="true"');
+        expect(result.html).not.toContain("Primary navigation");
+        expect(
+          result.head.meta.some((m) => m.name === "robots" && m.content === "noindex, nofollow"),
+        ).toBe(true);
+
+        yield* TestHost.settle;
+        expect(result.document.body.textContent).toContain("Merry Christmas, Clara!");
+        expect(result.document.body.textContent).toContain("Unwrap Your Secret Santa");
+        expect(result.document.body.textContent).not.toContain("Mateus");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          makeAppTestLayer({
+            url: "/reveal/tok-ssr-1",
+            httpRoutes: {
+              "GET /api/v1/reveal/tok-ssr-1": () =>
+                jsonResponse({
+                  listName: "SSR Family Christmas",
+                  exchangeDate: "2026-12-24",
+                  budget: "$40",
+                  description: null,
+                  giverName: "Clara",
+                  revealed: false,
+                  revealedAt: null,
+                  recipientName: null,
+                  recipientGiftHint: null,
+                }),
+            },
+          }),
+        ),
+      ),
+  );
 });

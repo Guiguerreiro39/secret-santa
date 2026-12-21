@@ -114,3 +114,14 @@ export function createUnlockRateLimiter(
     keyGenerator: c => `unlock:${resolveClientIp(c, deps.env.TRUST_PROXY)}:${c.req.param("id") ?? "unknown"}`,
   });
 }
+
+export function createRevealRateLimiter(
+  deps: CreateUnlockRateLimiterDeps,
+): MiddlewareHandler<AppBindings> {
+  return createRateLimiter(deps, {
+    tier: "reveal",
+    limit: REVEAL_RATE_LIMIT,
+    windowMs: RATE_LIMIT_WINDOW_MS,
+    keyGenerator: c => `reveal:${resolveClientIp(c, deps.env.TRUST_PROXY)}`,
+  });
+}

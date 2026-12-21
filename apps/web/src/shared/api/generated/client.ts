@@ -379,6 +379,46 @@ export type GetParticipantRevealLink429 = { readonly "error": { readonly "code":
 
 export const GetParticipantRevealLink429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
 
+export type GetRevealPathParams = { readonly "token": string }
+
+export const GetRevealPathParams = Schema.Struct({ "token": Schema.String.annotate({ "examples": ["w8x3-9vL2pQ7rN5mK1jH4gF6dS0aZ8cX3bV2nM4kP7q"] }).check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(256).annotate({ "expected": "a string with at most 256 code points" })) })
+
+export type GetReveal200 = { readonly "listName": string, readonly "exchangeDate": string | null, readonly "budget": string | null, readonly "description": string | null, readonly "giverName": string, readonly "revealed": boolean, readonly "revealedAt": string | null, readonly "recipientName": string | null, readonly "recipientGiftHint": string | null } & { readonly [x: string]: Schema.Json }
+
+export const GetReveal200 = Schema.StructWithRest(Schema.Struct({ "listName": Schema.String, "exchangeDate": Schema.Union([Schema.String, Schema.Null]), "budget": Schema.Union([Schema.String, Schema.Null]), "description": Schema.Union([Schema.String, Schema.Null]), "giverName": Schema.String, "revealed": Schema.Boolean, "revealedAt": Schema.Union([Schema.String, Schema.Null]).annotate({ "format": "date-time" }), "recipientName": Schema.Union([Schema.String, Schema.Null]), "recipientGiftHint": Schema.Union([Schema.String, Schema.Null]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type GetReveal404 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const GetReveal404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type GetReveal422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const GetReveal422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type GetReveal429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const GetReveal429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnwrapRevealPathParams = { readonly "token": string }
+
+export const UnwrapRevealPathParams = Schema.Struct({ "token": Schema.String.annotate({ "examples": ["w8x3-9vL2pQ7rN5mK1jH4gF6dS0aZ8cX3bV2nM4kP7q"] }).check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })).check(Schema.isMaxCodePoints(256).annotate({ "expected": "a string with at most 256 code points" })) })
+
+export type UnwrapReveal200 = { readonly "listName": string, readonly "exchangeDate": string | null, readonly "budget": string | null, readonly "description": string | null, readonly "giverName": string, readonly "revealed": true, readonly "revealedAt": string, readonly "recipientName": string, readonly "recipientGiftHint": string | null } & { readonly [x: string]: Schema.Json }
+
+export const UnwrapReveal200 = Schema.StructWithRest(Schema.Struct({ "listName": Schema.String, "exchangeDate": Schema.Union([Schema.String, Schema.Null]), "budget": Schema.Union([Schema.String, Schema.Null]), "description": Schema.Union([Schema.String, Schema.Null]), "giverName": Schema.String, "revealed": Schema.Literal(true), "revealedAt": Schema.String.annotate({ "format": "date-time" }), "recipientName": Schema.String, "recipientGiftHint": Schema.Union([Schema.String, Schema.Null]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnwrapReveal404 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UnwrapReveal404 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnwrapReveal422 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UnwrapReveal422 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
+export type UnwrapReveal429 = { readonly "error": { readonly "code": string, readonly "message": string, readonly "requestId": string, readonly "details"?: Schema.Json } & { readonly [x: string]: Schema.Json } } & { readonly [x: string]: Schema.Json }
+
+export const UnwrapReveal429 = Schema.StructWithRest(Schema.Struct({ "error": Schema.StructWithRest(Schema.Struct({ "code": Schema.String, "message": Schema.String, "requestId": Schema.String, "details": Schema.optionalKey(Schema.Json.annotate({ "expected": "JSON value" })) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))]) }), [Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" }))])
+
 export interface OperationConfig {
   /**
    * Whether or not the response should be included in the value returned from
@@ -695,6 +735,28 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ))
+  ),
+    "getReveal": (token, options: Parameters<SecretSantaApiClient["getReveal"]>[1]) => __makePathRequest(HttpClientRequest.get, [token], () => "/api/v1/reveal/" + __encodePathParam("token", token, "simple", false) + "").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(GetReveal200),
+      "404": decodeError("GetReveal404", GetReveal404),
+      "422": decodeError("GetReveal422", GetReveal422),
+      "429": decodeError("GetReveal429", GetReveal429),
+      orElse: unexpectedStatus
+    }))
+    ))
+  ),
+    "unwrapReveal": (token, options: Parameters<SecretSantaApiClient["unwrapReveal"]>[1]) => __makePathRequest(HttpClientRequest.post, [token], () => "/api/v1/reveal/" + __encodePathParam("token", token, "simple", false) + "/unwrap").pipe(
+    Effect.flatMap((request) => request.pipe(
+      withResponse(options?.config)(HttpClientResponse.matchStatus({
+      "2xx": decodeSuccess(UnwrapReveal200),
+      "404": decodeError("UnwrapReveal404", UnwrapReveal404),
+      "422": decodeError("UnwrapReveal422", UnwrapReveal422),
+      "429": decodeError("UnwrapReveal429", UnwrapReveal429),
+      orElse: unexpectedStatus
+    }))
+    ))
   )
   }
 }
@@ -803,6 +865,20 @@ readonly "resendParticipantEmail": {
 readonly "getParticipantRevealLink": {
     <Config extends OperationConfig | undefined = undefined>(id: (typeof GetParticipantRevealLinkPathParams.Encoded)["id"], participantId: (typeof GetParticipantRevealLinkPathParams.Encoded)["participantId"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetParticipantRevealLink200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetParticipantRevealLink401", GetParticipantRevealLink401> | SecretSantaApiClientError<"GetParticipantRevealLink404", GetParticipantRevealLink404> | SecretSantaApiClientError<"GetParticipantRevealLink409", GetParticipantRevealLink409> | SecretSantaApiClientError<"GetParticipantRevealLink422", GetParticipantRevealLink422> | SecretSantaApiClientError<"GetParticipantRevealLink429", GetParticipantRevealLink429>, R>;
     <Config extends OperationConfig | undefined = undefined>(id: (typeof GetParticipantRevealLinkPathParams.Encoded)["id"], participantId: (typeof GetParticipantRevealLinkPathParams.Encoded)["participantId"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetParticipantRevealLink200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetParticipantRevealLink401", GetParticipantRevealLink401> | SecretSantaApiClientError<"GetParticipantRevealLink404", GetParticipantRevealLink404> | SecretSantaApiClientError<"GetParticipantRevealLink409", GetParticipantRevealLink409> | SecretSantaApiClientError<"GetParticipantRevealLink422", GetParticipantRevealLink422> | SecretSantaApiClientError<"GetParticipantRevealLink429", GetParticipantRevealLink429>, R>;
+  }
+  /**
+* Fetch non-spoiler Reveal Link metadata (never mutates revealed state)
+*/
+readonly "getReveal": {
+    <Config extends OperationConfig | undefined = undefined>(token: (typeof GetRevealPathParams.Encoded)["token"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetReveal200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetReveal404", GetReveal404> | SecretSantaApiClientError<"GetReveal422", GetReveal422> | SecretSantaApiClientError<"GetReveal429", GetReveal429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(token: (typeof GetRevealPathParams.Encoded)["token"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetReveal200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"GetReveal404", GetReveal404> | SecretSantaApiClientError<"GetReveal422", GetReveal422> | SecretSantaApiClientError<"GetReveal429", GetReveal429>, R>;
+  }
+  /**
+* Explicitly unwrap a Reveal Link and reveal the assigned recipient
+*/
+readonly "unwrapReveal": {
+    <Config extends OperationConfig | undefined = undefined>(token: (typeof UnwrapRevealPathParams.Encoded)["token"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<UnwrapReveal200, Config>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"UnwrapReveal404", UnwrapReveal404> | SecretSantaApiClientError<"UnwrapReveal422", UnwrapReveal422> | SecretSantaApiClientError<"UnwrapReveal429", UnwrapReveal429>, R>;
+    <Config extends OperationConfig | undefined = undefined>(token: (typeof UnwrapRevealPathParams.Encoded)["token"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<UnwrapReveal200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | SecretSantaApiClientError<"UnwrapReveal404", UnwrapReveal404> | SecretSantaApiClientError<"UnwrapReveal422", UnwrapReveal422> | SecretSantaApiClientError<"UnwrapReveal429", UnwrapReveal429>, R>;
   }
 }
 

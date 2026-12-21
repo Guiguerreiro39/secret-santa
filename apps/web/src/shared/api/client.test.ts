@@ -142,6 +142,29 @@ describe("shared/api/client", () => {
       | SchemaDecodeError
       | UnknownError
     >();
+
+    type GetRevealError = Effect.Error<ReturnType<Api["getReveal"]>>;
+    type UnwrapRevealError = Effect.Error<ReturnType<Api["unwrapReveal"]>>;
+
+    expectTypeOf<GetRevealError>().toEqualTypeOf<
+      | NotFoundError
+      | ValidationError
+      | RateLimitedError
+      | InternalServerError
+      | ServiceUnavailableError
+      | SchemaDecodeError
+      | UnknownError
+    >();
+
+    expectTypeOf<UnwrapRevealError>().toEqualTypeOf<
+      | NotFoundError
+      | ValidationError
+      | RateLimitedError
+      | InternalServerError
+      | ServiceUnavailableError
+      | SchemaDecodeError
+      | UnknownError
+    >();
   });
 
   it.effect("maps 409 DUPLICATE_EMAIL from createParticipant to ConflictError", () =>

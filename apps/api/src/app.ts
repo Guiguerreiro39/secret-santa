@@ -16,6 +16,7 @@ import { traceContext } from "@/core/observability/trace";
 import { createOpenAPIDocumentConfig, registerOpenAPISecuritySchemes } from "@/core/openapi";
 import { createApiRateLimiter } from "@/core/rate-limit";
 import { createListsModule } from "@/modules/lists/lists.index";
+import { createRevealModule } from "@/modules/reveal/reveal.index";
 import { createSystemModule } from "@/modules/system/system.index";
 
 const DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024;
@@ -97,7 +98,8 @@ export function createApp(deps: PlatformDeps) {
     createRouter()
       .use("*", createApiRateLimiter(deps)),
   )
-    .route("/lists", createListsModule(deps));
+    .route("/lists", createListsModule(deps))
+    .route("/reveal", createRevealModule(deps));
 
   return withDocs
     .route("/", createSystemModule(deps))
