@@ -5,7 +5,6 @@ export interface SendEmailInput {
   readonly subject: string;
   readonly html: string;
   readonly text: string;
-  readonly replyTo?: string;
 }
 
 export interface SendEmailResult {
@@ -21,6 +20,4 @@ export interface SentEmailRecord extends SendEmailInput {
 export interface EmailPort {
   send: (message: SendEmailInput, signal?: AbortSignal) => Promise<SendEmailResult>;
   close?: () => Promise<void>;
-  getSentMessages?: () => readonly SentEmailRecord[];
-  clear?: () => void;
 }

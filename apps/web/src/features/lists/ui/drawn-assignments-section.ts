@@ -1,6 +1,7 @@
 import * as Command from "@effect/ui/Command";
 import * as Component from "@effect/ui/Component";
 import * as Html from "@effect/ui/html/Html";
+import * as Renderer from "@effect/ui/Renderer";
 import * as UiSchema from "@effect/ui/UiSchema";
 import { Toaster } from "@effect/ui-kit/Toaster";
 import * as Effect from "effect/Effect";
@@ -52,9 +53,34 @@ import { Separator } from "#shared/ui/separator";
 import { Spinner } from "#shared/ui/spinner";
 import { Switch, switchRootClass, switchThumbClass } from "#shared/ui/switch";
 
+const DrawnHeadingRef = Html.ref("DrawnAssignmentsHeading", "h2");
+
+export const FocusDrawnHeading = Command.make(
+  "DrawnAssignments.focusHeading",
+  { args: { ref: Renderer.Ref } },
+  ({ ref }) =>
+    Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
+      Effect.tap((found) =>
+        Effect.sync(() => {
+          if (
+            Option.isSome(found) &&
+            typeof found.value === "object" &&
+            found.value !== null &&
+            "focus" in found.value &&
+            typeof (found.value as { focus?: unknown }).focus === "function"
+          ) {
+            (found.value as { focus: () => void }).focus();
+          }
+        }),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
+
 export const DrawnAssignmentsProps = Schema.Struct({
   listId: Schema.String,
   participants: Schema.Array(ParticipantSchema),
+  focusHeadingOnMount: Schema.optional(Schema.Boolean),
 });
 export type DrawnAssignmentsProps = typeof DrawnAssignmentsProps.Type;
 
@@ -186,9 +212,24 @@ export class CopyParticipantRevealLinkCommand extends Command.Service<CopyPartic
               );
             }
             if (err._tag === "NotFoundError") {
-              return Effect.succeed(
-                DrawnAssignmentsMessage.ReportedMissing({ lane: "copyLink", guard }),
-              );
+              const notFoundMsg =
+                "This Participant could not be found. Refresh the list and try again.";
+              return toaster
+                .add({
+                  id: `reveal-link-missing-${participantId}`,
+                  title: "Participant not found",
+                  description: notFoundMsg,
+                  type: "warning",
+                })
+                .pipe(
+                  Effect.as(
+                    DrawnAssignmentsMessage.FailedCopyRevealLink({
+                      guard,
+                      participantId,
+                      message: notFoundMsg,
+                    }),
+                  ),
+                );
             }
             const failure = extractApiFormFailure(err, {
               fallbackMessage: "Could not fetch this Participant’s Reveal Link. Try again.",
@@ -252,9 +293,24 @@ export class ResendParticipantEmailCommand extends Command.Service<ResendPartici
               );
             }
             if (err._tag === "NotFoundError") {
-              return Effect.succeed(
-                DrawnAssignmentsMessage.ReportedMissing({ lane: "rowResend", guard }),
-              );
+              const notFoundMsg =
+                "This Participant could not be found. Refresh the list and try again.";
+              return toaster
+                .add({
+                  id: `resend-missing-${participantId}`,
+                  title: "Participant not found",
+                  description: notFoundMsg,
+                  type: "warning",
+                })
+                .pipe(
+                  Effect.as(
+                    DrawnAssignmentsMessage.FailedResendParticipant({
+                      guard,
+                      participantId,
+                      message: notFoundMsg,
+                    }),
+                  ),
+                );
             }
             if (err._tag === "RateLimitedError") {
               const retryAfter = extractRetryAfterSeconds(err.details);
@@ -334,7 +390,7 @@ export class BulkResendEmailsCommand extends Command.Service<BulkResendEmailsCom
                   ? scope === "unopened"
                     ? "Resending Reveal Links to Participants who haven’t unwrapped yet."
                     : "Resending Reveal Links to everyone on the list."
-                  : "Every Participant in this group has already opened their gift.";
+                  : "Every Participant on this Secret Santa List has already revealed their Assignment.";
 
             return toaster.add({
               id: `bulk-resend-${scope}-${guard.listId}`,
@@ -434,20 +490,25 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
   message: DrawnAssignmentsMessage,
   events: DrawnAssignmentsEvents,
 }).make({
-  init: () => ({
-    revealAllPairings: false,
-    revealedParticipantIds: [],
-    bulkResendSeq: 1,
-    bulkResendingScope: null,
-    bulkFeedback: Option.none(),
-    bulkError: Option.none(),
-    rowResendSeq: 1,
-    resendingParticipantId: null,
-    rowFeedbackById: {},
-    copyLinkSeq: 1,
-    copyingParticipantId: null,
-    copiedParticipantId: null,
-  }),
+  init: ($) => {
+    const initial = {
+      revealAllPairings: false,
+      revealedParticipantIds: [] as string[],
+      bulkResendSeq: 1,
+      bulkResendingScope: null,
+      bulkFeedback: Option.none<string>(),
+      bulkError: Option.none<string>(),
+      rowResendSeq: 1,
+      resendingParticipantId: null,
+      rowFeedbackById: {},
+      copyLinkSeq: 1,
+      copyingParticipantId: null,
+      copiedParticipantId: null,
+    };
+    return $.props.focusHeadingOnMount
+      ? $.set(initial).run(FocusDrawnHeading.make({ ref: DrawnHeadingRef }))
+      : initial;
+  },
   update: {
     ToggledRevealAll: ($, { checked }) =>
       $.evolve({
@@ -469,9 +530,11 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         return $.model;
       }
       const nextSeq = $.model.copyLinkSeq + 1;
+      const { [participantId]: _removed, ...restFeedback } = $.model.rowFeedbackById;
       return $.evolve({
         copyLinkSeq: nextSeq,
         copyingParticipantId: participantId,
+        rowFeedbackById: restFeedback,
       }).run(
         CopyParticipantRevealLinkCommand.make({
           guard: { seq: nextSeq, listId: $.props.listId },
@@ -484,9 +547,11 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
       if (!isMatchingListGuard($.model.copyLinkSeq, $.props.listId, guard)) {
         return $.model;
       }
+      const { [participantId]: _removed, ...restFeedback } = $.model.rowFeedbackById;
       return $.evolve({
         copyingParticipantId: null,
         copiedParticipantId: copied ? participantId : $.model.copiedParticipantId,
+        rowFeedbackById: restFeedback,
       });
     },
     FailedCopyRevealLink: ($, { guard, participantId, message }) => {
@@ -653,14 +718,20 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
                     .children(
                       Icon(h, Gift, { className: "size-5" }),
                       h.h2
+                        .ref(DrawnHeadingRef)
                         .attr("id", "drawn-assignments-heading")
-                        .class(cardTitleClass())
+                        .attr("tabindex", "-1")
+                        .class(
+                          cardTitleClass(
+                            "rounded-lg focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/35",
+                          ),
+                        )
                         .children("Drawn Assignments & Delivery"),
                     ),
                   h.p
                     .class(cardDescriptionClass())
                     .children(
-                      "Every Participant has a unique Secret Santa match. Assignments stay masked behind the Spoiler Shield by default.",
+                      "Every Participant has a unique Secret Santa Assignment. Assignments stay masked behind the Spoiler Shield by default.",
                     ),
                 ),
               Badge(h, { variant: "secondary", className: "tabular-nums shrink-0" }).children(

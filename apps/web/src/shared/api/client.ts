@@ -83,17 +83,6 @@ export const SecretSantaListSchema = Schema.Struct({
 });
 export type SecretSantaList = typeof SecretSantaListSchema.Type;
 
-export const ResendListResponseSchema = Schema.Struct({
-  queuedCount: Schema.Number,
-  skippedCooldownCount: Schema.Number,
-});
-export type ResendListResponse = typeof ResendListResponseSchema.Type;
-
-export const RevealLinkResponseSchema = Schema.Struct({
-  revealUrl: Schema.String,
-});
-export type RevealLinkResponse = typeof RevealLinkResponseSchema.Type;
-
 type RawClient = SecretSantaApiClient;
 
 type OpError<K extends Exclude<keyof RawClient, "httpClient">> = MapOpenApiError<

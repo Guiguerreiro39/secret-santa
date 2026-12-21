@@ -135,7 +135,7 @@ describe("draw engine, async EmailPort delivery, reveal links & resend endpoints
     expect(secondBody.error.code).toBe("LIST_ALREADY_DRAWN");
   });
 
-  it("draws a valid single Hamiltonian cycle, enqueues non-secret jobs, delivers emails via MemoryEmailAdapter, publishes delivery_updated, and serves owner-only reveal links", async () => {
+  it("draws a valid single Hamiltonian cycle, enqueues non-secret jobs, delivers emails via MemoryEmailAdapter, publishes delivery_updated, and serves Organizer-only reveal links", async () => {
     const ctx = await createTestApp({ APP_PUBLIC_URL: "https://santa.example.com" });
     cleanups.push(ctx.cleanup);
 
@@ -227,7 +227,7 @@ describe("draw engine, async EmailPort delivery, reveal links & resend endpoints
       expect(p.assignment?.lastEmailError).toBeNull();
     }
 
-    // Owner-only GET .../reveal-link returns the exact reveal URL emailed to that participant
+    // Organizer-only GET .../reveal-link returns the exact reveal URL emailed to that participant
     const clara = participants[0]!;
     const linkRes = await ctx.app.request(
       `/api/v1/lists/${list.id}/participants/${clara.id}/reveal-link`,
@@ -276,12 +276,22 @@ describe("draw engine, async EmailPort delivery, reveal links & resend endpoints
 
     const queue = ctx.container.queue as MemoryQueueAdapter;
     const memoryEmail = ctx.container.email as MemoryEmailAdapter;
-    await queue.drain();
-    expect(memoryEmail.getSentMessages()).toHaveLength(3);
 
     const clara = participants[0]!;
     const mateus = participants[1]!;
     const sofia = participants[2]!;
+
+    // While initial invite is still pending (queued within 30s), resend is blocked by 429 cooldown
+    const pendingCooldownRes = await ctx.app.request(
+      `/api/v1/lists/${list.id}/participants/${clara.id}/resend`,
+      { method: "POST", headers: { Cookie: cookieHeader } },
+    );
+    expect(pendingCooldownRes.status).toBe(429);
+    const pendingCooldownBody = await pendingCooldownRes.json() as { error: { code: string } };
+    expect(pendingCooldownBody.error.code).toBe("RESEND_COOLDOWN");
+
+    await queue.drain();
+    expect(memoryEmail.getSentMessages()).toHaveLength(3);
 
     // Capture Clara's original reveal link
     const origLinkRes = await ctx.app.request(
@@ -453,6 +463,11 @@ describe("draw engine, async EmailPort delivery, reveal links & resend endpoints
     expect(claraFailed?.lastEmailError).toContain("SMTP 550 mailbox unavailable");
     expect(claraFailed?.lastEmailSentAt).toBeNull();
     expect(publishedEvents).toHaveLength(1);
+    // Queue metrics accurately record `status="failed"` rather than `"completed"`
+    const metricsRendered = await ctx.container.metrics.render();
+    expect(metricsRendered.body).toContain(
+      "jobs_processed_total{name=\"emails.sendRevealInvite\",status=\"failed\"} 1",
+    );
 
     // Immediate resend succeeds because failed attempts do not start a 30s sent cooldown
     const retryRes = await ctx.app.request(
@@ -468,5 +483,38 @@ describe("draw engine, async EmailPort delivery, reveal links & resend endpoints
     expect(claraRecovered?.lastEmailSentAt).not.toBeNull();
 
     await unsubscribe();
+  });
+
+  it("marks unenqueued pending assignments as failed when queue.enqueue throws after DB commit", async () => {
+    const ctx = await createTestApp();
+    cleanups.push(ctx.cleanup);
+
+    const { list, cookieHeader } = await createUnlockedListWithParticipants(ctx.app, [
+      { name: "Clara", email: "clara@example.com" },
+      { name: "Mateus", email: "mateus@example.com" },
+      { name: "Sofia", email: "sofia@example.com" },
+    ]);
+
+    const origEnqueue = ctx.container.queue.enqueue.bind(ctx.container.queue);
+    let callNum = 0;
+    ctx.container.queue.enqueue = (async (...args: Parameters<typeof origEnqueue>) => {
+      callNum += 1;
+      if (callNum === 2) {
+        throw new Error("Redis offline");
+      }
+      return origEnqueue(...args);
+    }) as typeof ctx.container.queue.enqueue;
+
+    const drawRes = await ctx.app.request(`/api/v1/lists/${list.id}/draw`, {
+      method: "POST",
+      headers: { Cookie: cookieHeader },
+    });
+    expect(drawRes.status).toBe(500);
+
+    // First assignment was enqueued (pending); remaining two must be compensated to `failed` (not stranded in `pending`)
+    const stored = await ctx.container.assignmentsRepo.listByListId(list.id);
+    expect(stored).toHaveLength(3);
+    expect(stored.filter(a => a.emailStatus === "pending")).toHaveLength(1);
+    expect(stored.filter(a => a.emailStatus === "failed")).toHaveLength(2);
   });
 });

@@ -1,9 +1,12 @@
-import type { AssignmentsRepositoryPort } from "@/core/ports/assignments-repository";
+import type {
+  AssignmentsRepositoryPort,
+  CompleteDeliveryInput,
+} from "@/core/ports/assignments-repository";
 import type { EmailPort } from "@/core/ports/email";
 import type { ListsRepositoryPort } from "@/core/ports/lists-repository";
 import type { ParticipantsRepositoryPort } from "@/core/ports/participants-repository";
 import type { PubSubPort } from "@/core/ports/pubsub";
-import type { QueuePort } from "@/core/ports/queue";
+import type { JobContext, QueuePort } from "@/core/ports/queue";
 import type { RevealTokenCryptoPort } from "@/core/ports/reveal-token-crypto";
 import type { Env } from "@/env";
 import { z } from "zod";
@@ -38,6 +41,15 @@ export interface DeliveryUpdatedEventPayload {
   readonly lastEmailError: string | null;
 }
 
+class UnrecoverableEmailDeliveryError extends Error {
+  readonly isUnrecoverable = true;
+
+  constructor(message: string, cause: unknown) {
+    super(message, { cause });
+    this.name = "UnrecoverableError";
+  }
+}
+
 export function listRealtimeTopic(listId: string): string {
   return `lists:${listId}`;
 }
@@ -60,6 +72,48 @@ export interface SendRevealInviteJobDeps {
   participantsRepo: ParticipantsRepositoryPort;
   assignmentsRepo: AssignmentsRepositoryPort;
   revealTokenCrypto: RevealTokenCryptoPort;
+}
+
+async function finalizeAndBroadcastDelivery(
+  deps: Pick<SendRevealInviteJobDeps, "assignmentsRepo" | "pubsub">,
+  ctx: Pick<JobContext, "logger">,
+  input: CompleteDeliveryInput,
+  previousLastEmailSentAt: Date | null,
+): Promise<boolean> {
+  const updated = await deps.assignmentsRepo.completeDeliveryOptimistic(input);
+  if (!updated) {
+    ctx.logger.info(
+      {
+        listId: input.listId,
+        participantId: input.participantId,
+        deliveryVersion: input.deliveryVersion,
+        attemptedStatus: input.status,
+      },
+      "Superseded reveal invite update ignored; skipping realtime broadcast",
+    );
+    return false;
+  }
+
+  const timestamp = input.status === "sent" ? input.sentAt : input.failedAt;
+  const eventPayload: DeliveryUpdatedEventPayload = {
+    v: 1,
+    listId: input.listId,
+    participantId: input.participantId,
+    deliveryVersion: input.deliveryVersion,
+    emailStatus: input.status,
+    lastEmailSentAt: input.status === "sent"
+      ? input.sentAt.toISOString()
+      : previousLastEmailSentAt?.toISOString() ?? null,
+    lastEmailError: input.status === "failed" ? input.error : null,
+  };
+
+  await deps.pubsub.publish(listRealtimeTopic(input.listId), {
+    action: "delivery_updated",
+    data: eventPayload,
+    timestamp: timestamp.getTime(),
+  });
+
+  return true;
 }
 
 export function registerSendRevealInviteJob(deps: SendRevealInviteJobDeps): void {
@@ -141,88 +195,48 @@ export function registerSendRevealInviteJob(deps: SendRevealInviteJobDeps): void
 
       const failedAt = new Date();
       const errorMessage = sanitizeEmailError(err);
-      const updated = await deps.assignmentsRepo.completeDeliveryOptimistic({
-        listId: payload.listId,
-        participantId: payload.participantId,
-        deliveryVersion: payload.deliveryVersion,
-        status: "failed",
-        failedAt,
-        error: errorMessage,
-      });
+      const updated = await finalizeAndBroadcastDelivery(
+        deps,
+        ctx,
+        {
+          listId: payload.listId,
+          participantId: payload.participantId,
+          deliveryVersion: payload.deliveryVersion,
+          status: "failed",
+          failedAt,
+          error: errorMessage,
+        },
+        assignment.lastEmailSentAt,
+      );
 
-      if (!updated) {
-        ctx.logger.info(
+      if (updated) {
+        ctx.logger.warn(
           {
+            err,
             listId: payload.listId,
             participantId: payload.participantId,
             deliveryVersion: payload.deliveryVersion,
           },
-          "Superseded reveal invite failure update ignored",
+          "Reveal invite delivery failed",
         );
-        return;
+        // Throw UnrecoverableError so adapter metrics accurately record `status="failed"`
+        // without triggering blind retries after the assignment is marked failed.
+        throw new UnrecoverableEmailDeliveryError(errorMessage, err);
       }
+      return;
+    }
 
-      ctx.logger.warn(
-        {
-          err,
-          listId: payload.listId,
-          participantId: payload.participantId,
-          deliveryVersion: payload.deliveryVersion,
-        },
-        "Reveal invite delivery failed",
-      );
-
-      const eventPayload: DeliveryUpdatedEventPayload = {
-        v: 1,
+    await finalizeAndBroadcastDelivery(
+      deps,
+      ctx,
+      {
         listId: payload.listId,
         participantId: payload.participantId,
         deliveryVersion: payload.deliveryVersion,
-        emailStatus: "failed",
-        lastEmailSentAt: assignment.lastEmailSentAt?.toISOString() ?? null,
-        lastEmailError: errorMessage,
-      };
-      await deps.pubsub.publish(listRealtimeTopic(payload.listId), {
-        action: "delivery_updated",
-        data: eventPayload,
-        timestamp: failedAt.getTime(),
-      });
-      return;
-    }
-
-    const sentAt = new Date();
-    const updated = await deps.assignmentsRepo.completeDeliveryOptimistic({
-      listId: payload.listId,
-      participantId: payload.participantId,
-      deliveryVersion: payload.deliveryVersion,
-      status: "sent",
-      sentAt,
-    });
-
-    if (!updated) {
-      ctx.logger.info(
-        {
-          listId: payload.listId,
-          participantId: payload.participantId,
-          deliveryVersion: payload.deliveryVersion,
-        },
-        "Superseded reveal invite completion ignored; skipping realtime broadcast",
-      );
-      return;
-    }
-
-    const eventPayload: DeliveryUpdatedEventPayload = {
-      v: 1,
-      listId: payload.listId,
-      participantId: payload.participantId,
-      deliveryVersion: payload.deliveryVersion,
-      emailStatus: "sent",
-      lastEmailSentAt: sentAt.toISOString(),
-      lastEmailError: null,
-    };
-    await deps.pubsub.publish(listRealtimeTopic(payload.listId), {
-      action: "delivery_updated",
-      data: eventPayload,
-      timestamp: sentAt.getTime(),
-    });
+        status: "sent",
+        sentAt: new Date(),
+      },
+      assignment.lastEmailSentAt,
+    );
   });
 }

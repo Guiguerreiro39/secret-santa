@@ -18,19 +18,56 @@ import { assignments } from "@/infra/db/schema/assignments";
 import { participants } from "@/infra/db/schema/participants";
 import { secretSantaLists } from "@/infra/db/schema/secret-santa-lists";
 
+type DbTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
 function computeCooldownRemainingSeconds(
-  lastEmailSentAt: Date | null,
+  assignment: Pick<AssignmentRecord, "emailStatus" | "lastEmailSentAt" | "updatedAt">,
   nowMs: number,
   cooldownMs: number,
 ): number {
-  if (lastEmailSentAt === null) {
+  let latestBlockedMs: number | null = null;
+
+  if (assignment.lastEmailSentAt !== null) {
+    latestBlockedMs = assignment.lastEmailSentAt.getTime();
+  }
+
+  // Also enforce cooldown while an invite is actively queued/in-flight (`pending`)
+  // so repeated resend clicks cannot flood duplicate jobs, while keeping `failed`
+  // deliveries immediately retryable.
+  if (assignment.emailStatus === "pending") {
+    const pendingSinceMs = assignment.updatedAt.getTime();
+    latestBlockedMs = latestBlockedMs === null
+      ? pendingSinceMs
+      : Math.max(latestBlockedMs, pendingSinceMs);
+  }
+
+  if (latestBlockedMs === null) {
     return 0;
   }
-  const elapsedMs = nowMs - lastEmailSentAt.getTime();
+
+  const elapsedMs = nowMs - latestBlockedMs;
   if (elapsedMs >= cooldownMs) {
     return 0;
   }
+
   return Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+}
+
+async function requireDrawnList(tx: DbTransaction, listId: string): Promise<void> {
+  const [list] = await tx
+    .select({ id: secretSantaLists.id, status: secretSantaLists.status })
+    .from(secretSantaLists)
+    .where(eq(secretSantaLists.id, listId))
+    .limit(1);
+
+  if (!list) {
+    throw new NotFoundError("Secret Santa List not found");
+  }
+  if (list.status !== "drawn") {
+    throw new ConflictError("Run the Secret Santa draw before resending invite emails.", {
+      code: "LIST_NOT_DRAWN",
+    });
+  }
 }
 
 export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
@@ -123,25 +160,14 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
   ): Promise<PrepareParticipantResendResult> {
     try {
       return await this.db.transaction(async (tx) => {
-        const [list] = await tx
-          .select({ id: secretSantaLists.id, status: secretSantaLists.status })
-          .from(secretSantaLists)
-          .where(eq(secretSantaLists.id, input.listId))
-          .limit(1);
+        await requireDrawnList(tx, input.listId);
 
-        if (!list) {
-          throw new NotFoundError("Secret Santa List not found");
-        }
-        if (list.status !== "drawn") {
-          throw new ConflictError("Run the Secret Santa draw before resending invite emails.", {
-            code: "LIST_NOT_DRAWN",
-          });
-        }
-
+        // Row-level FOR UPDATE lock serializes concurrent resend requests and worker completions.
         const [assignment] = await tx
           .select()
           .from(assignments)
           .where(and(eq(assignments.listId, input.listId), eq(assignments.giverId, input.participantId)))
+          .for("update")
           .limit(1);
 
         if (!assignment) {
@@ -149,7 +175,7 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
         }
 
         const retryAfterSeconds = computeCooldownRemainingSeconds(
-          assignment.lastEmailSentAt,
+          assignment,
           input.now.getTime(),
           input.cooldownMs,
         );
@@ -185,26 +211,15 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
   async prepareBulkResend(input: PrepareBulkResendInput): Promise<PrepareBulkResendResult> {
     try {
       return await this.db.transaction(async (tx) => {
-        const [list] = await tx
-          .select({ id: secretSantaLists.id, status: secretSantaLists.status })
-          .from(secretSantaLists)
-          .where(eq(secretSantaLists.id, input.listId))
-          .limit(1);
+        await requireDrawnList(tx, input.listId);
 
-        if (!list) {
-          throw new NotFoundError("Secret Santa List not found");
-        }
-        if (list.status !== "drawn") {
-          throw new ConflictError("Run the Secret Santa draw before resending invite emails.", {
-            code: "LIST_NOT_DRAWN",
-          });
-        }
-
+        // Lock all list assignments in deterministic order to prevent concurrent cooldown races or deadlocks.
         const allAssignments = await tx
           .select()
           .from(assignments)
           .where(eq(assignments.listId, input.listId))
-          .orderBy(asc(assignments.createdAt), asc(assignments.id));
+          .orderBy(asc(assignments.createdAt), asc(assignments.id))
+          .for("update");
 
         const scoped = input.scope === "unopened"
           ? allAssignments.filter(entry => entry.revealedAt === null)
@@ -216,7 +231,7 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
 
         for (const entry of scoped) {
           const retryAfter = computeCooldownRemainingSeconds(
-            entry.lastEmailSentAt,
+            entry,
             nowMs,
             input.cooldownMs,
           );

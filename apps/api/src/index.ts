@@ -119,7 +119,8 @@ export async function startApiRuntime(options: StartApiRuntimeOptions): Promise<
   });
 
   try {
-    if (env.WORKER_EMBEDDED) {
+    const useInProcessQueue = env.WORKER_EMBEDDED || env.REDIS_URL === undefined;
+    if (useInProcessQueue) {
       if (options.registerEmbeddedJobs) {
         await options.registerEmbeddedJobs(container);
       }
@@ -127,7 +128,12 @@ export async function startApiRuntime(options: StartApiRuntimeOptions): Promise<
         registerModuleJobs(container);
         await registerModuleSchedules(container);
       }
-      container.logger.info({ concurrency: env.WORKER_CONCURRENCY }, "Embedded worker enabled");
+      if (env.WORKER_EMBEDDED) {
+        container.logger.info({ concurrency: env.WORKER_CONCURRENCY }, "Embedded worker enabled");
+      }
+      else {
+        container.logger.info("In-memory queue job handlers registered (no REDIS_URL configured)");
+      }
     }
 
     const app = createApp(container);

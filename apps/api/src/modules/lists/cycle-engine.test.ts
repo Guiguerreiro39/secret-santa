@@ -55,6 +55,14 @@ function assertSingleHamiltonianCycle(
   expect(curr).toBe(start);
 }
 
+function createSeededRandomInt(seed: number): (maxExclusive: number) => number {
+  let state = (seed >>> 0) || 1;
+  return (maxExclusive: number) => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+    return state % maxExclusive;
+  };
+}
+
 describe("cycle-engine (single Hamiltonian cycle derangements)", () => {
   it("rejects draws with fewer than 3 participants or duplicate IDs", () => {
     expect(() => drawCycle([])).toThrow(ValidationError);
@@ -75,9 +83,10 @@ describe("cycle-engine (single Hamiltonian cycle derangements)", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 3, max: 50 }),
-        (n) => {
+        fc.integer({ min: 1, max: 0x7FFF_FFFF }),
+        (n, seed) => {
           const ids = Array.from({ length: n }, (_, i) => `p-${i}`);
-          const edges = drawCycle(ids);
+          const edges = drawCycle(ids, { randomInt: createSeededRandomInt(seed) });
           assertSingleHamiltonianCycle(edges, ids);
         },
       ),
@@ -167,11 +176,13 @@ describe("cycle-engine (single Hamiltonian cycle derangements)", () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 3, max: 30 }),
+        fc.integer({ min: 1, max: 0x7FFF_FFFF }),
         fc.array(opArb, { minLength: 1, maxLength: 40 }),
-        (initialSize, ops) => {
+        (initialSize, seed, ops) => {
+          const randomInt = createSeededRandomInt(seed);
           let nextId = initialSize;
           let participants = Array.from({ length: initialSize }, (_, i) => `p-${i}`);
-          let edges = drawCycle(participants);
+          let edges = drawCycle(participants, { randomInt });
           const revealed = new Set<string>();
 
           assertSingleHamiltonianCycle(edges, participants);
@@ -195,7 +206,7 @@ describe("cycle-engine (single Hamiltonian cycle derangements)", () => {
                 revealed: revealed.has(e.giverId),
               }));
 
-              const res = spliceParticipant(candidates, newId);
+              const res = spliceParticipant(candidates, newId, { randomInt });
               if (hadUnrevealed) {
                 expect(revealed.has(res.affectedGiverId)).toBe(false);
               }

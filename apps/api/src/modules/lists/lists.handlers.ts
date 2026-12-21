@@ -266,6 +266,40 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     return c.body(null, 204);
   };
 
+  const enqueueRevealInvites = async (
+    listId: string,
+    targets: ReadonlyArray<Pick<AssignmentRecord, "giverId" | "deliveryVersion">>,
+    noticeType: "initial" | "updated",
+  ): Promise<void> => {
+    for (let i = 0; i < targets.length; i++) {
+      const assignment = targets[i]!;
+      try {
+        await deps.queue.enqueue(SEND_REVEAL_INVITE_JOB, {
+          listId,
+          participantId: assignment.giverId,
+          deliveryVersion: assignment.deliveryVersion,
+          noticeType,
+        });
+      }
+      catch (err) {
+        // Compensate pending rows that were not enqueued so they never remain stuck in `pending`.
+        const failedAt = new Date();
+        for (let j = i; j < targets.length; j++) {
+          const stranded = targets[j]!;
+          await deps.assignmentsRepo.completeDeliveryOptimistic({
+            listId,
+            participantId: stranded.giverId,
+            deliveryVersion: stranded.deliveryVersion,
+            status: "failed",
+            failedAt,
+            error: "Could not enqueue invite email for delivery. Try resending.",
+          }).catch(() => {});
+        }
+        throw err;
+      }
+    }
+  };
+
   const drawList: AppRouteHandler<typeof drawListRoute> = async (c) => {
     const { id } = c.req.valid("param");
     const list = await requireResolvedList(c, id);
@@ -292,15 +326,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       },
     });
 
-    // Enqueue sequentially to keep fan-out bounded and deterministic
-    for (const assignment of result.assignments) {
-      await deps.queue.enqueue(SEND_REVEAL_INVITE_JOB, {
-        listId: result.list.id,
-        participantId: assignment.giverId,
-        deliveryVersion: assignment.deliveryVersion,
-        noticeType: "initial",
-      });
-    }
+    await enqueueRevealInvites(result.list.id, result.assignments, "initial");
 
     c.header("Cache-Control", "private, no-store");
     return c.json(toPublicList(result.list, result.participants, result.assignments), 200);
@@ -318,14 +344,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       cooldownMs: RESEND_COOLDOWN_MS,
     });
 
-    for (const assignment of prepared.queued) {
-      await deps.queue.enqueue(SEND_REVEAL_INVITE_JOB, {
-        listId: list.id,
-        participantId: assignment.giverId,
-        deliveryVersion: assignment.deliveryVersion,
-        noticeType: "initial",
-      });
-    }
+    await enqueueRevealInvites(list.id, prepared.queued, "initial");
 
     c.header("Cache-Control", "private, no-store");
     return c.json(
@@ -400,12 +419,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       );
     }
 
-    await deps.queue.enqueue(SEND_REVEAL_INVITE_JOB, {
-      listId: list.id,
-      participantId,
-      deliveryVersion: prepared.assignment.deliveryVersion,
-      noticeType: "initial",
-    });
+    await enqueueRevealInvites(list.id, [prepared.assignment], "initial");
 
     const participants = await participantsService.listForList(list.id);
     const participant = participants.find(p => p.id === participantId);

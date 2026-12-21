@@ -1,6 +1,10 @@
 import type { EmailPort, SendEmailInput, SendEmailResult } from "@/core/ports/email";
 import nodemailer from "nodemailer";
 
+const DEFAULT_SMTP_CONNECTION_TIMEOUT_MS = 10_000;
+const DEFAULT_SMTP_GREETING_TIMEOUT_MS = 10_000;
+const DEFAULT_SMTP_SOCKET_TIMEOUT_MS = 30_000;
+
 export interface SmtpTransporterLike {
   sendMail: (mail: {
     from: string;
@@ -8,7 +12,6 @@ export interface SmtpTransporterLike {
     subject: string;
     html: string;
     text: string;
-    replyTo?: string;
   }) => Promise<{ messageId?: string }>;
   close?: () => void;
 }
@@ -33,6 +36,9 @@ export class SmtpEmailAdapter implements EmailPort {
       host: options.host,
       port: options.port ?? 1025,
       secure: options.secure ?? false,
+      connectionTimeout: DEFAULT_SMTP_CONNECTION_TIMEOUT_MS,
+      greetingTimeout: DEFAULT_SMTP_GREETING_TIMEOUT_MS,
+      socketTimeout: DEFAULT_SMTP_SOCKET_TIMEOUT_MS,
       ...(options.user && options.pass
         ? {
             auth: {
@@ -55,7 +61,6 @@ export class SmtpEmailAdapter implements EmailPort {
       subject: message.subject,
       html: message.html,
       text: message.text,
-      ...(message.replyTo ? { replyTo: message.replyTo } : {}),
     });
 
     return {

@@ -367,7 +367,7 @@ describe("ListDetailRoutePage Draw, Spoiler Shield, Copy Reveal Link & Resend", 
           yield* play.expect(Locator.text("Buying for Sofia")).toBeAbsent();
           yield* play.expect(Locator.text("Buying for Clara")).toBeAbsent();
 
-          // Copy Reveal Link fetches owner-only endpoint and copies URL to ClipboardService
+          // Copy Reveal Link fetches Organizer-only endpoint and copies URL to ClipboardService
           yield* play.click(HtmlLocator.role("button", { name: "Copy Reveal Link for Clara" }));
           yield* TestHost.settle;
           expect(yield* clipboard.copied()).toEqual([

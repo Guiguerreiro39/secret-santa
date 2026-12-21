@@ -51,7 +51,7 @@ export function renderRevealInviteEmail(input: RevealInviteTemplateInput): Rende
 
   const subject = isUpdated
     ? `Updated Secret Santa Assignment for ${input.listName}`
-    : `Unwrap your Secret Santa match for ${input.listName}`;
+    : `Unwrap your Secret Santa Assignment for ${input.listName}`;
 
   const headline = isUpdated
     ? "Your Secret Santa Assignment Has Been Updated"
@@ -65,7 +65,7 @@ export function renderRevealInviteEmail(input: RevealInviteTemplateInput): Rende
     ? `Hi <strong>${escapedGiverName}</strong>, the Organizer updated the roster for <strong>${escapedListName}</strong>, so you have a fresh Secret Santa Assignment. Any previous Reveal Link is no longer active&mdash;use the new link below to unwrap your current recipient.`
     : `Hi <strong>${escapedGiverName}</strong>, names have been drawn for <strong>${escapedListName}</strong>! Open your personal Reveal Link below to unwrap your Christmas gift and discover who you are buying for.`;
 
-  const ctaLabel = isUpdated ? "Unwrap Your Updated Match" : "Unwrap Your Secret Santa Gift";
+  const ctaLabel = isUpdated ? "Unwrap Your Updated Assignment" : "Unwrap Your Secret Santa Gift";
 
   const detailItemsHtml: string[] = [];
   const detailLinesText: string[] = [];

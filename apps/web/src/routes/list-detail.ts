@@ -159,6 +159,10 @@ export const ListDetailMessage = UiSchema.TaggedEnum({
   RosterReportedLocked: {},
   RosterReportedMissing: {},
   DrawnRefreshRequested: {},
+  CompletedRefreshList: { guard: ListRequestGuardSchema, list: SecretSantaListSchema },
+  ReportedRefreshLocked: { guard: ListRequestGuardSchema },
+  ReportedRefreshMissing: { guard: ListRequestGuardSchema },
+  IgnoredRefreshFailure: { guard: ListRequestGuardSchema },
 });
 type ListDetailMessage = typeof ListDetailMessage.Type;
 
@@ -473,10 +477,10 @@ export class DrawSecretSantaList extends Command.Service<DrawSecretSantaList>()(
           Effect.map((list) => ListDetailMessage.SucceededDrawList({ guard, list })),
           Effect.catch((err): Effect.Effect<ListDetailMessage> => {
             if (err._tag === "UnauthorizedError") {
-              return Effect.succeed(ListDetailMessage.ReportedLocked({ guard }));
+              return Effect.succeed(ListDetailMessage.ReportedRefreshLocked({ guard }));
             }
             if (err._tag === "NotFoundError") {
-              return Effect.succeed(ListDetailMessage.ReportedNotFound({ guard }));
+              return Effect.succeed(ListDetailMessage.ReportedRefreshMissing({ guard }));
             }
             const failure = extractApiFormFailure(err, {
               fallbackMessage: "Could not complete the Secret Santa draw. Please try again.",
@@ -491,11 +495,40 @@ export class DrawSecretSantaList extends Command.Service<DrawSecretSantaList>()(
   );
 }
 
+export class RefreshListSnapshot extends Command.Service<RefreshListSnapshot>()(
+  "routes/list-detail/RefreshListSnapshot",
+  {
+    args: { guard: ListRequestGuardSchema },
+    success: ListDetailMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+
+      return ({ guard }) =>
+        api.getList(guard.listId).pipe(
+          Effect.map((list) => ListDetailMessage.CompletedRefreshList({ guard, list })),
+          Effect.catch((err): Effect.Effect<ListDetailMessage> => {
+            if (err._tag === "UnauthorizedError") {
+              return Effect.succeed(ListDetailMessage.ReportedRefreshLocked({ guard }));
+            }
+            if (err._tag === "NotFoundError") {
+              return Effect.succeed(ListDetailMessage.ReportedRefreshMissing({ guard }));
+            }
+            return Effect.succeed(ListDetailMessage.IgnoredRefreshFailure({ guard }));
+          }),
+        );
+    }),
+  );
+}
+
 const ListDetailCommandsLayer = Layer.mergeAll(
   ReadClipboardOrigin.layer,
   ClearCreatedQueryParam.layer,
   NavigateHome.layer,
   FetchListDetail.layer,
+  RefreshListSnapshot.layer,
   CopyManageLink.layer,
   SaveEditList.layer,
   LockCurrentList.layer,
@@ -506,6 +539,7 @@ const ListDetailCommandsLayer = Layer.mergeAll(
 function resetUnlockedState(nextSeq: number) {
   return {
     requestSeq: nextSeq,
+    refreshSeq: nextSeq,
     list: null as SecretSantaList | null,
     loadError: Option.none<string>(),
     actionError: Option.none<string>(),
@@ -522,6 +556,7 @@ function resetUnlockedState(nextSeq: number) {
     drawDialogOpen: false,
     drawing: false,
     drawError: Option.none<string>(),
+    focusDrawnHeading: false,
   };
 }
 
@@ -541,6 +576,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
   model: Schema.Struct({
     listId: Schema.String,
     requestSeq: Schema.Number,
+    refreshSeq: Schema.Number,
     origin: Schema.String,
     status: WorkspaceStatusSchema,
     list: Schema.NullOr(SecretSantaListSchema),
@@ -559,6 +595,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
     drawDialogOpen: Schema.Boolean,
     drawing: Schema.Boolean,
     drawError: Schema.Option(Schema.String),
+    focusDrawnHeading: Schema.Boolean,
   }),
   message: ListDetailMessage,
 }).make({
@@ -842,6 +879,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
         drawing: false,
         drawDialogOpen: false,
         drawError: Option.none(),
+        focusDrawnHeading: true,
       });
     },
     FailedDrawList: ($, { guard, message }) => {
@@ -854,11 +892,41 @@ export const ListDetailRoutePageNoDeps = Html.component({
       });
     },
     DrawnRefreshRequested: ($) => {
-      const nextSeq = $.model.requestSeq + 1;
-      return $.evolve({ requestSeq: nextSeq }).run(
-        FetchListDetail.make({ guard: { seq: nextSeq, listId: $.model.listId } }),
+      const nextRefreshSeq = $.model.refreshSeq + 1;
+      return $.evolve({ refreshSeq: nextRefreshSeq }).run(
+        RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId: $.model.listId } }),
       );
     },
+    CompletedRefreshList: ($, { guard, list }) => {
+      if (
+        !isMatchingListGuard($.model.refreshSeq, $.model.listId, guard) ||
+        $.model.status !== "unlocked"
+      ) {
+        return $.model;
+      }
+      return $.evolve({
+        list,
+      });
+    },
+    ReportedRefreshLocked: ($, { guard }) => {
+      if (!isMatchingListGuard($.model.refreshSeq, $.model.listId, guard)) {
+        return $.model;
+      }
+      return $.evolve({
+        status: "locked",
+        ...resetUnlockedState($.model.requestSeq + 1),
+      });
+    },
+    ReportedRefreshMissing: ($, { guard }) => {
+      if (!isMatchingListGuard($.model.refreshSeq, $.model.listId, guard)) {
+        return $.model;
+      }
+      return $.evolve({
+        status: "not_found",
+        ...resetUnlockedState($.model.requestSeq + 1),
+      });
+    },
+    IgnoredRefreshFailure: ($) => $.model,
     RosterParticipantCreated: ($, { participant }) => {
       if ($.model.list === null || participant.listId !== $.model.list.id) {
         return $.model;
@@ -1376,7 +1444,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                                     dialog
                                       .description(h.p.class(alertDialogDescriptionClass()))
                                       .children(
-                                        `We’ll randomly match all ${list.participants.length} Participants in one unbroken gift-giving cycle and email each person their private Reveal Link right away. Pairings stay hidden behind the Spoiler Shield so your own surprise stays safe.`,
+                                        `We’ll randomly match all ${list.participants.length} Participants in one unbroken gift-giving cycle and email each person their private Reveal Link right away. Assignments stay hidden behind the Spoiler Shield so your own surprise stays safe.`,
                                       ),
                                     FormErrorBanner(h, { error: model.drawError }),
                                     h.div.class(alertDialogFooterClass()).children(
@@ -1429,6 +1497,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                     props: {
                       listId: list.id,
                       participants: list.participants,
+                      focusHeadingOnMount: model.focusDrawnHeading,
                     },
                     onEmit: (event) =>
                       DrawnAssignmentsEvents.match(event, {
