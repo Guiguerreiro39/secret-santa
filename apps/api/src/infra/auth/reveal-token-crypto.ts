@@ -22,10 +22,15 @@ export interface CryptoRevealTokenOptions {
   appSecret: string;
 }
 
+const MIN_APP_SECRET_LENGTH = 32;
+
 export class CryptoRevealTokenAdapter implements RevealTokenCryptoPort {
   private readonly encryptionKey: Buffer;
 
   constructor(options: CryptoRevealTokenOptions) {
+    if (!options.appSecret || options.appSecret.length < MIN_APP_SECRET_LENGTH) {
+      throw new Error(`appSecret must be at least ${MIN_APP_SECRET_LENGTH} characters`);
+    }
     this.encryptionKey = Buffer.from(
       hkdfSync(
         "sha256",

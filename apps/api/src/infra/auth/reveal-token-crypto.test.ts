@@ -52,6 +52,10 @@ describe("cryptoRevealTokenAdapter", () => {
     expect(() => adapterA.decryptToken("")).toThrow();
     expect(() => adapterA.decryptToken("v2.abc.def.ghi")).toThrow();
     expect(() => adapterA.decryptToken("not-valid")).toThrow();
+
+    // Weak constructor secret rejected
+    expect(() => new CryptoRevealTokenAdapter({ appSecret: "" })).toThrow(/at least 32/i);
+    expect(() => new CryptoRevealTokenAdapter({ appSecret: "short-secret" })).toThrow(/at least 32/i);
   });
 
   it("property: encryptToken -> decryptToken round-trips arbitrary non-empty strings across distinct APP_SECRETs", () => {

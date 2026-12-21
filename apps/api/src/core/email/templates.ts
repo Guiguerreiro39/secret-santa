@@ -38,8 +38,13 @@ export function buildRevealUrl(appPublicUrl: string, plaintextToken: string): st
   return `${base}/reveal/${encodeURIComponent(plaintextToken)}`;
 }
 
+function sanitizeHeaderText(value: string): string {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
+
 export function renderRevealInviteEmail(input: RevealInviteTemplateInput): RenderedEmailContent {
   const safeUrl = assertSafeHttpUrl(input.revealUrl);
+  const safeSubjectListName = sanitizeHeaderText(input.listName);
   const escapedListName = escapeHtml(input.listName);
   const escapedGiverName = escapeHtml(input.giverName);
   const escapedUrl = escapeHtml(safeUrl);
@@ -50,8 +55,8 @@ export function renderRevealInviteEmail(input: RevealInviteTemplateInput): Rende
   const isUpdated = input.noticeType === "updated";
 
   const subject = isUpdated
-    ? `Updated Secret Santa Assignment for ${input.listName}`
-    : `Unwrap your Secret Santa Assignment for ${input.listName}`;
+    ? `Updated Secret Santa Assignment for ${safeSubjectListName}`
+    : `Unwrap your Secret Santa Assignment for ${safeSubjectListName}`;
 
   const headline = isUpdated
     ? "Your Secret Santa Assignment Has Been Updated"

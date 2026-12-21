@@ -99,4 +99,9 @@ describe("crypto organizer auth adapter", () => {
     expect(afterLockB.token).toBeNull();
     expect(afterLockB.payload).toEqual({ v: 1, lists: [] });
   });
+
+  it("rejects empty or short appSecret values in constructor", () => {
+    expect(() => new CryptoOrganizerAuthAdapter({ appSecret: "" })).toThrow(/at least 32/i);
+    expect(() => new CryptoOrganizerAuthAdapter({ appSecret: "too-short-secret" })).toThrow(/at least 32/i);
+  });
 });

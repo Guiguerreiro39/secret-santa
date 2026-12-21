@@ -63,10 +63,15 @@ export interface CryptoOrganizerAuthOptions {
   appSecret: string;
 }
 
+const MIN_APP_SECRET_LENGTH = 32;
+
 export class CryptoOrganizerAuthAdapter implements OrganizerAuthPort {
   private readonly signingKey: Buffer;
 
   constructor(options: CryptoOrganizerAuthOptions) {
+    if (!options.appSecret || options.appSecret.length < MIN_APP_SECRET_LENGTH) {
+      throw new Error(`appSecret must be at least ${MIN_APP_SECRET_LENGTH} characters`);
+    }
     this.signingKey = Buffer.from(
       hkdfSync(
         "sha256",

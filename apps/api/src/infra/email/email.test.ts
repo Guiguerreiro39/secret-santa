@@ -48,6 +48,30 @@ describe("email templates & EmailPort adapters", () => {
     expect(updated.html.toLowerCase()).toContain("updated");
     expect(updated.text.toLowerCase()).toContain("updated");
     expect(updated.html).toContain("http://localhost:3000/reveal/token-xyz-999");
+
+    // Strip CR/LF from email subject headers and reject non-HTTP reveal URLs
+    const crlf = renderRevealInviteEmail({
+      listName: "Holiday\r\nBcc: evil@example.com",
+      giverName: "Clara",
+      revealUrl: "https://santa.example.com/reveal/token-123",
+      noticeType: "initial",
+      exchangeDate: null,
+      budget: null,
+      description: null,
+    });
+    expect(crlf.subject).not.toMatch(/[\r\n]/);
+
+    expect(() =>
+      renderRevealInviteEmail({
+        listName: "Holiday",
+        giverName: "Clara",
+        revealUrl: "javascript:alert(1)",
+        noticeType: "initial",
+        exchangeDate: null,
+        budget: null,
+        description: null,
+      }),
+    ).toThrow(/http:\/\/ or https:\/\//i);
   });
 
   it("memoryEmailAdapter captures sent messages, honors abort signals, and supports simulated failures", async () => {
