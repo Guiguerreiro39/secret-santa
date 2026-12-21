@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import type { Logger } from "pino";
 import type {
   createListRoute,
   createParticipantRoute,
@@ -7,9 +8,12 @@ import type {
   drawListRoute,
   getListRoute,
   getParticipantRevealLinkRoute,
+  liveListRoute,
   lockListRoute,
+  redrawListRoute,
   resendListEmailsRoute,
   resendParticipantEmailRoute,
+  resetListRoute,
   unlockListRoute,
   updateListRoute,
   updateParticipantRoute,
@@ -24,11 +28,13 @@ import type {
   AssignmentsRepositoryPort,
 } from "@/core/ports/assignments-repository";
 import type { ListsRepositoryPort, SecretSantaListRecord } from "@/core/ports/lists-repository";
+import type { MetricsPort } from "@/core/ports/metrics";
 import type { OrganizerAuthPort } from "@/core/ports/organizer-auth";
 import type {
   ParticipantRecord,
   ParticipantsRepositoryPort,
 } from "@/core/ports/participants-repository";
+import type { PubSubPort } from "@/core/ports/pubsub";
 import type { QueuePort } from "@/core/ports/queue";
 import type { RateLimiterPort } from "@/core/ports/rate-limit";
 import type { RevealTokenCryptoPort } from "@/core/ports/reveal-token-crypto";
@@ -47,14 +53,51 @@ import {
   RateLimitError,
   UnauthorizedError,
 } from "@/core/errors";
-import { drawCycle } from "./cycle-engine";
-import { createParticipantsService, normalizeOptionalText } from "./participants.service";
+import { createEventStream, createSseConnectionTracker } from "@/core/realtime/sse";
+import { listRealtimeTopic } from "@/core/realtime/topics";
+import { collapseParticipant, drawCycle, spliceParticipant } from "./cycle-engine";
+import {
+  createParticipantsService,
+  normalizeOptionalText,
+  normalizeParticipantEmail,
+} from "./participants.service";
 import { SEND_REVEAL_INVITE_JOB } from "./send-reveal-invite.job";
 
 export const RESEND_COOLDOWN_MS = 30_000;
 
+const LIVE_SSE_ACTIONS = new Set([
+  "delivery_updated",
+  "participant_revealed",
+  "list_updated",
+]);
+
+export type ListUpdatedReason
+  = | "draw"
+    | "redraw"
+    | "reset"
+    | "cycle_splice"
+    | "cycle_collapse"
+    | "participant_added"
+    | "participant_updated"
+    | "participant_email_updated"
+    | "participant_removed"
+    | "list_details_updated"
+    | "list_deleted"
+    | "resend_queued";
+
+export interface ListUpdatedEventPayload {
+  readonly v: 1;
+  readonly listId: string;
+  readonly reason: ListUpdatedReason;
+}
+
 export interface ListsModuleDeps {
-  env: Pick<Env, "NODE_ENV" | "APP_PUBLIC_URL" | "RATE_LIMIT_ENABLED" | "TRUST_PROXY">;
+  env: Pick<
+    Env,
+    "NODE_ENV" | "APP_PUBLIC_URL" | "RATE_LIMIT_ENABLED" | "TRUST_PROXY" | "MAX_SSE_CONNECTIONS"
+  >;
+  logger?: Logger;
+  metrics?: MetricsPort;
   organizerAuth: OrganizerAuthPort;
   revealTokenCrypto: RevealTokenCryptoPort;
   listsRepo: ListsRepositoryPort;
@@ -62,6 +105,8 @@ export interface ListsModuleDeps {
   assignmentsRepo: AssignmentsRepositoryPort;
   rateLimiter: RateLimiterPort;
   queue: QueuePort;
+  pubsub: PubSubPort;
+  shutdownSignal?: AbortSignal;
 }
 
 function toAssignmentSummary(
@@ -128,6 +173,20 @@ function toPublicList(
 export function createListsHandlers(deps: ListsModuleDeps) {
   const isProduction = deps.env.NODE_ENV === "production";
   const participantsService = createParticipantsService(deps.participantsRepo);
+  const sseConnectionTracker = createSseConnectionTracker(deps.env.MAX_SSE_CONNECTIONS);
+
+  const publishListUpdated = async (listId: string, reason: ListUpdatedReason): Promise<void> => {
+    const data: ListUpdatedEventPayload = {
+      v: 1,
+      listId,
+      reason,
+    };
+    await deps.pubsub.publish(listRealtimeTopic(listId), {
+      action: "list_updated",
+      data,
+      timestamp: Date.now(),
+    });
+  };
 
   const loadListSnapshot = async (list: SecretSantaListRecord): Promise<SecretSantaListResponse> => {
     const participants = await participantsService.listForList(list.id);
@@ -248,6 +307,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     }
 
     const snapshot = await loadListSnapshot(updated);
+    await publishListUpdated(updated.id, "list_details_updated");
 
     c.header("Cache-Control", "private, no-store");
     return c.json(snapshot, 200);
@@ -260,6 +320,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       throw new NotFoundError("Secret Santa List not found");
     }
 
+    await publishListUpdated(id, "list_deleted");
     revokeListSession(c, id);
 
     c.header("Cache-Control", "private, no-store");
@@ -268,17 +329,20 @@ export function createListsHandlers(deps: ListsModuleDeps) {
 
   const enqueueRevealInvites = async (
     listId: string,
-    targets: ReadonlyArray<Pick<AssignmentRecord, "giverId" | "deliveryVersion">>,
-    noticeType: "initial" | "updated",
+    targets: ReadonlyArray<{
+      readonly giverId: string;
+      readonly deliveryVersion: number;
+      readonly noticeType: "initial" | "updated";
+    }>,
   ): Promise<void> => {
     for (let i = 0; i < targets.length; i++) {
-      const assignment = targets[i]!;
+      const target = targets[i]!;
       try {
         await deps.queue.enqueue(SEND_REVEAL_INVITE_JOB, {
           listId,
-          participantId: assignment.giverId,
-          deliveryVersion: assignment.deliveryVersion,
-          noticeType,
+          participantId: target.giverId,
+          deliveryVersion: target.deliveryVersion,
+          noticeType: target.noticeType,
         });
       }
       catch (err) {
@@ -326,10 +390,67 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       },
     });
 
-    await enqueueRevealInvites(result.list.id, result.assignments, "initial");
+    await enqueueRevealInvites(
+      result.list.id,
+      result.assignments.map(a => ({ giverId: a.giverId, deliveryVersion: a.deliveryVersion, noticeType: "initial" as const })),
+    );
+    await publishListUpdated(result.list.id, "draw");
 
     c.header("Cache-Control", "private, no-store");
     return c.json(toPublicList(result.list, result.participants, result.assignments), 200);
+  };
+
+  const redrawList: AppRouteHandler<typeof redrawListRoute> = async (c) => {
+    const { id } = c.req.valid("param");
+    const list = await requireResolvedList(c, id);
+
+    if (list.status !== "drawn") {
+      throw new ConflictError("Run the initial Secret Santa draw before redrawing.", {
+        code: "LIST_NOT_DRAWN",
+      });
+    }
+
+    const result = await deps.assignmentsRepo.redrawList({
+      listId: list.id,
+      buildAssignments: (roster) => {
+        const edges = drawCycle(roster.map(p => p.id));
+        return edges.map((edge) => {
+          const generated = deps.revealTokenCrypto.generateToken();
+          return {
+            giverId: edge.giverId,
+            recipientId: edge.recipientId,
+            revealTokenHash: generated.tokenHash,
+            revealTokenEncrypted: generated.tokenEncrypted,
+          };
+        });
+      },
+    });
+
+    await enqueueRevealInvites(
+      result.list.id,
+      result.assignments.map(a => ({ giverId: a.giverId, deliveryVersion: a.deliveryVersion, noticeType: "updated" as const })),
+    );
+    await publishListUpdated(result.list.id, "redraw");
+
+    c.header("Cache-Control", "private, no-store");
+    return c.json(toPublicList(result.list, result.participants, result.assignments), 200);
+  };
+
+  const resetList: AppRouteHandler<typeof resetListRoute> = async (c) => {
+    const { id } = c.req.valid("param");
+    const list = await requireResolvedList(c, id);
+
+    if (list.status !== "drawn") {
+      throw new ConflictError("This Secret Santa List is already in Draft state.", {
+        code: "LIST_NOT_DRAWN",
+      });
+    }
+
+    const result = await deps.assignmentsRepo.resetListToDraft(list.id);
+    await publishListUpdated(result.list.id, "reset");
+
+    c.header("Cache-Control", "private, no-store");
+    return c.json(toPublicList(result.list, result.participants, []), 200);
   };
 
   const resendListEmails: AppRouteHandler<typeof resendListEmailsRoute> = async (c) => {
@@ -344,7 +465,13 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       cooldownMs: RESEND_COOLDOWN_MS,
     });
 
-    await enqueueRevealInvites(list.id, prepared.queued, "initial");
+    await enqueueRevealInvites(
+      list.id,
+      prepared.queued.map(a => ({ giverId: a.giverId, deliveryVersion: a.deliveryVersion, noticeType: "initial" as const })),
+    );
+    if (prepared.queued.length > 0) {
+      await publishListUpdated(list.id, "resend_queued");
+    }
 
     c.header("Cache-Control", "private, no-store");
     return c.json(
@@ -361,14 +488,76 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     const body = c.req.valid("json");
     const list = await requireResolvedList(c, id);
 
+    if (list.status === "drawn") {
+      const spliced = await deps.assignmentsRepo.spliceParticipant({
+        listId: list.id,
+        participant: {
+          name: body.name.trim(),
+          email: normalizeParticipantEmail(body.email),
+          giftHint: normalizeOptionalText(body.giftHint) ?? null,
+        },
+        planSplice: (existingAssignments, newParticipantId) => {
+          const result = spliceParticipant(
+            existingAssignments.map(entry => ({
+              giverId: entry.giverId,
+              recipientId: entry.recipientId,
+              revealed: entry.revealedAt !== null,
+            })),
+            newParticipantId,
+          );
+          return {
+            affectedGiverId: result.affectedGiverId,
+            newParticipantRecipientId: result.newParticipantRecipientId,
+            affectedGiverToken: deps.revealTokenCrypto.generateToken(),
+            newParticipantToken: deps.revealTokenCrypto.generateToken(),
+          };
+        },
+      });
+
+      await enqueueRevealInvites(list.id, [
+        {
+          giverId: spliced.newAssignment.giverId,
+          deliveryVersion: spliced.newAssignment.deliveryVersion,
+          noticeType: "initial",
+        },
+        {
+          giverId: spliced.affectedGiverAssignment.giverId,
+          deliveryVersion: spliced.affectedGiverAssignment.deliveryVersion,
+          noticeType: "updated",
+        },
+      ]);
+      await publishListUpdated(list.id, "cycle_splice");
+
+      const namesById = new Map<string, string>(spliced.participants.map(p => [p.id, p.name]));
+
+      c.header("Cache-Control", "private, no-store");
+      return c.json(
+        {
+          ...toPublicParticipant(
+            spliced.participant,
+            toAssignmentSummary(spliced.newAssignment, namesById),
+          ),
+          affectedGiver: spliced.affectedGiver,
+        },
+        201,
+      );
+    }
+
     const created = await participantsService.addParticipant(list, {
       name: body.name,
       email: body.email,
       ...(body.giftHint !== undefined ? { giftHint: body.giftHint } : {}),
     });
+    await publishListUpdated(list.id, "participant_added");
 
     c.header("Cache-Control", "private, no-store");
-    return c.json(toPublicParticipant(created, null), 201);
+    return c.json(
+      {
+        ...toPublicParticipant(created, null),
+        affectedGiver: null,
+      },
+      201,
+    );
   };
 
   const updateParticipant: AppRouteHandler<typeof updateParticipantRoute> = async (c) => {
@@ -376,11 +565,52 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     const body = c.req.valid("json");
     const list = await requireResolvedList(c, id);
 
+    if (list.status === "drawn") {
+      const result = await deps.assignmentsRepo.updateParticipantInDrawnList({
+        listId: list.id,
+        participantId,
+        patch: {
+          ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+          ...(body.email !== undefined ? { email: normalizeParticipantEmail(body.email) } : {}),
+          ...(body.giftHint !== undefined
+            ? { giftHint: normalizeOptionalText(body.giftHint) ?? null }
+            : {}),
+        },
+        generateToken: () => deps.revealTokenCrypto.generateToken(),
+      });
+
+      if (result.emailRotated && result.assignment) {
+        await enqueueRevealInvites(list.id, [
+          {
+            giverId: result.assignment.giverId,
+            deliveryVersion: result.assignment.deliveryVersion,
+            noticeType: "initial",
+          },
+        ]);
+      }
+      await publishListUpdated(
+        list.id,
+        result.emailRotated ? "participant_email_updated" : "participant_updated",
+      );
+
+      const namesById = new Map<string, string>(result.participants.map(p => [p.id, p.name]));
+
+      c.header("Cache-Control", "private, no-store");
+      return c.json(
+        toPublicParticipant(
+          result.participant,
+          result.assignment ? toAssignmentSummary(result.assignment, namesById) : null,
+        ),
+        200,
+      );
+    }
+
     const updated = await participantsService.updateParticipant(list, participantId, {
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.email !== undefined ? { email: body.email } : {}),
       ...(body.giftHint !== undefined ? { giftHint: body.giftHint } : {}),
     });
+    await publishListUpdated(list.id, "participant_updated");
 
     c.header("Cache-Control", "private, no-store");
     return c.json(toPublicParticipant(updated, null), 200);
@@ -390,10 +620,56 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     const { id, participantId } = c.req.valid("param");
     const list = await requireResolvedList(c, id);
 
+    if (list.status === "drawn") {
+      const collapsed = await deps.assignmentsRepo.collapseParticipant({
+        listId: list.id,
+        participantId,
+        planCollapse: (existingAssignments, removedParticipantId) => {
+          const result = collapseParticipant(
+            existingAssignments.map(entry => ({
+              giverId: entry.giverId,
+              recipientId: entry.recipientId,
+            })),
+            removedParticipantId,
+          );
+          return {
+            affectedGiverId: result.affectedGiverId,
+            newRecipientId: result.newRecipientId,
+            affectedGiverToken: deps.revealTokenCrypto.generateToken(),
+          };
+        },
+      });
+
+      await enqueueRevealInvites(list.id, [
+        {
+          giverId: collapsed.affectedGiverAssignment.giverId,
+          deliveryVersion: collapsed.affectedGiverAssignment.deliveryVersion,
+          noticeType: "updated",
+        },
+      ]);
+      await publishListUpdated(list.id, "cycle_collapse");
+
+      c.header("Cache-Control", "private, no-store");
+      return c.json(
+        {
+          deletedParticipantId: collapsed.deletedParticipantId,
+          affectedGiver: collapsed.affectedGiver,
+        },
+        200,
+      );
+    }
+
     await participantsService.removeParticipant(list, participantId);
+    await publishListUpdated(list.id, "participant_removed");
 
     c.header("Cache-Control", "private, no-store");
-    return c.body(null, 204);
+    return c.json(
+      {
+        deletedParticipantId: participantId,
+        affectedGiver: null,
+      },
+      200,
+    );
   };
 
   const resendParticipantEmail: AppRouteHandler<typeof resendParticipantEmailRoute> = async (c) => {
@@ -419,7 +695,14 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       );
     }
 
-    await enqueueRevealInvites(list.id, [prepared.assignment], "initial");
+    await enqueueRevealInvites(list.id, [
+      {
+        giverId: prepared.assignment.giverId,
+        deliveryVersion: prepared.assignment.deliveryVersion,
+        noticeType: "initial",
+      },
+    ]);
+    await publishListUpdated(list.id, "resend_queued");
 
     const participants = await participantsService.listForList(list.id);
     const participant = participants.find(p => p.id === participantId);
@@ -458,6 +741,44 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     return c.json({ revealUrl }, 200);
   };
 
+  const liveList: AppRouteHandler<typeof liveListRoute> = async (c) => {
+    const { id } = c.req.valid("param");
+    const list = await requireResolvedList(c, id);
+
+    c.header("X-Accel-Buffering", "no");
+
+    const response = await createEventStream({
+      c,
+      pubsub: deps.pubsub,
+      topic: listRealtimeTopic(list.id),
+      metrics: deps.metrics,
+      logger: deps.logger,
+      shutdownSignal: deps.shutdownSignal,
+      connectionTracker: sseConnectionTracker,
+      initialData: async () => {
+        const freshList = await deps.listsRepo.findById(list.id);
+        if (!freshList) {
+          throw new NotFoundError("Secret Santa List not found");
+        }
+        return {
+          v: 1,
+          list: await loadListSnapshot(freshList),
+        };
+      },
+      mapEvent: (event) => {
+        if (!LIVE_SSE_ACTIONS.has(event.action)) {
+          return null;
+        }
+        return {
+          event: event.action,
+          data: event.data ?? { v: 1, listId: list.id },
+        };
+      },
+    });
+
+    return response as unknown as Awaited<ReturnType<AppRouteHandler<typeof liveListRoute>>>;
+  };
+
   return {
     createList,
     unlockList,
@@ -466,11 +787,14 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     updateList,
     deleteList,
     drawList,
+    redrawList,
+    resetList,
     resendListEmails,
     createParticipant,
     updateParticipant,
     deleteParticipant,
     resendParticipantEmail,
     getParticipantRevealLink,
+    liveList,
   };
 }

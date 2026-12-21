@@ -1,10 +1,12 @@
-import { createRoute } from "@hono/zod-openapi";
+import { createRoute, z } from "@hono/zod-openapi";
 
 import { createErrorResponses } from "@/core/errors";
 import { AUTH_SECURITY } from "@/core/openapi";
 import {
   CreateListBodySchema,
   CreateParticipantBodySchema,
+  CreateParticipantResponseSchema,
+  DeleteParticipantResponseSchema,
   ListIdParamSchema,
   LockListResponseSchema,
   ParticipantIdParamSchema,
@@ -194,6 +196,52 @@ export const drawListRoute = createRoute({
   },
 });
 
+export const redrawListRoute = createRoute({
+  operationId: "redrawList",
+  method: "post",
+  path: "/{id}/redraw",
+  tags: ["Lists"],
+  summary: "Redraw all Secret Santa Assignments with a fresh cycle and updated emails",
+  security: AUTH_SECURITY,
+  request: {
+    params: ListIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Secret Santa List redrawn and updated invite emails enqueued",
+      content: {
+        "application/json": {
+          schema: SecretSantaListResponseSchema,
+        },
+      },
+    },
+    ...createErrorResponses(401, 404, 409, 422, 429),
+  },
+});
+
+export const resetListRoute = createRoute({
+  operationId: "resetList",
+  method: "post",
+  path: "/{id}/reset",
+  tags: ["Lists"],
+  summary: "Reset a Drawn Secret Santa List back to Draft and revoke all Reveal Links",
+  security: AUTH_SECURITY,
+  request: {
+    params: ListIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Secret Santa List reset to Draft with all Assignments cleared",
+      content: {
+        "application/json": {
+          schema: SecretSantaListResponseSchema,
+        },
+      },
+    },
+    ...createErrorResponses(401, 404, 409, 422, 429),
+  },
+});
+
 export const resendListEmailsRoute = createRoute({
   operationId: "resendListEmails",
   method: "post",
@@ -245,10 +293,10 @@ export const createParticipantRoute = createRoute({
   },
   responses: {
     201: {
-      description: "Participant added to the Secret Santa List",
+      description: "Participant added to the Secret Santa List (Cycle Splice when Drawn)",
       content: {
         "application/json": {
-          schema: ParticipantResponseSchema,
+          schema: CreateParticipantResponseSchema,
         },
       },
     },
@@ -298,8 +346,13 @@ export const deleteParticipantRoute = createRoute({
     params: ParticipantIdParamSchema,
   },
   responses: {
-    204: {
-      description: "Participant removed from the Secret Santa List",
+    200: {
+      description: "Participant removed from the Secret Santa List (Cycle Collapse when Drawn)",
+      content: {
+        "application/json": {
+          schema: DeleteParticipantResponseSchema,
+        },
+      },
     },
     ...createErrorResponses(401, 404, 409, 422, 429),
   },
@@ -325,6 +378,29 @@ export const resendParticipantEmailRoute = createRoute({
       },
     },
     ...createErrorResponses(401, 404, 409, 422, 429),
+  },
+});
+
+export const liveListRoute = createRoute({
+  operationId: "liveList",
+  method: "get",
+  path: "/{id}/live",
+  tags: ["Lists"],
+  summary: "Subscribe to live Secret Santa List status updates via SSE",
+  security: AUTH_SECURITY,
+  request: {
+    params: ListIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Server-Sent Events stream for list delivery, reveal, and mutation updates",
+      content: {
+        "text/event-stream": {
+          schema: z.string(),
+        },
+      },
+    },
+    ...createErrorResponses(401, 404, 422, 429, 503),
   },
 });
 

@@ -207,7 +207,7 @@ describe("ListDetailRoutePage Draw, Spoiler Shield, Copy Reveal Link & Resend", 
               ...currentList,
               participants: [...currentList.participants, third],
             };
-            return jsonResponse(third, { status: 201 });
+            return jsonResponse({ ...third, affectedGiver: null }, { status: 201 });
           },
           "POST /api/v1/lists/list-draw/draw": () => {
             drawCalled += 1;

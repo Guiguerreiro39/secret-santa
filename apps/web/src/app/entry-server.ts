@@ -17,6 +17,7 @@ import { makeOtlpProxyRoutes } from "#app/otlp-proxy";
 import { makeReverseProxyRoutes } from "#app/reverse-proxy";
 import { ApiClient } from "#shared/api/client";
 import { ApiHttpClient } from "#shared/api/http-client";
+import { ListLiveStream } from "#shared/api/list-live";
 import { UnauthorizedHandler } from "#shared/api/unauthorized-handler";
 import { ServerConfig } from "#shared/config/server";
 import { ClipboardService } from "#shared/lib/clipboard";
@@ -137,6 +138,7 @@ function renderSsrResponse(
       queryProblemsLoggerLayer,
       perRequestApiHttpLayer,
       perRequestApiClientLayer,
+      ListLiveStream.layerNoop,
     );
 
     const budget: `${number} millis` = `${budgetMs} millis`;

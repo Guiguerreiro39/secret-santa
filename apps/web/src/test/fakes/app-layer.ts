@@ -7,6 +7,7 @@ import { Toaster } from "@effect/ui-kit/Toaster";
 import * as Layer from "effect/Layer";
 import { ApiClient } from "#shared/api/client";
 import { ApiHttpClient } from "#shared/api/http-client";
+import { ListLiveStream } from "#shared/api/list-live";
 import {
   UnauthorizedHandler,
   type UnauthorizedHandlerShape,
@@ -33,6 +34,8 @@ export interface AppTestLayerOptions {
   readonly clipboard?: ClipboardMemoryHandle | undefined;
   readonly httpRoutes?: TestHttpRoutes | undefined;
   readonly httpClient?: TestHttpClientHandle | undefined;
+  readonly liveSse?: boolean | undefined;
+  readonly listLive?: Layer.Layer<ListLiveStream> | undefined;
   readonly errorReporter?: TestErrorReporterHandle | undefined;
   readonly sessionTelemetry?: TestSessionTelemetryHandle | undefined;
   readonly onUnauthorized?: UnauthorizedHandlerShape["onUnauthorized"] | undefined;
@@ -57,6 +60,14 @@ export function makeAppServicesLayer(options: Omit<AppTestLayerOptions, "flush">
     Layer.provide(apiHttpClientLayer),
     Layer.provide(unauthorizedHandlerLayer),
   );
+  const listLiveLayer =
+    options.listLive ??
+    (options.liveSse
+      ? ListLiveStream.layerWithOptions({ jitter: false }).pipe(
+          Layer.provide(apiHttpClientLayer),
+          Layer.provide(unauthorizedHandlerLayer),
+        )
+      : ListLiveStream.layerNoop);
   const errorReporter = options.errorReporter ?? makeTestErrorReporter();
   const sessionTelemetry = options.sessionTelemetry ?? makeTestSessionTelemetry();
 
@@ -76,6 +87,7 @@ export function makeAppServicesLayer(options: Omit<AppTestLayerOptions, "flush">
     unauthorizedHandlerLayer,
     apiHttpClientLayer,
     apiClientLayer,
+    listLiveLayer,
     errorReporter.layer,
     sessionTelemetry.layer,
   );

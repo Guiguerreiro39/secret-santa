@@ -3,6 +3,7 @@ import * as Component from "@effect/ui/Component";
 import * as Head from "@effect/ui/Head";
 import * as Html from "@effect/ui/html/Html";
 import * as Router from "@effect/ui/Router";
+import * as Subscription from "@effect/ui/Subscription";
 import * as UiSchema from "@effect/ui/UiSchema";
 import * as Validation from "@effect/ui/Validation";
 import * as View from "@effect/ui/View";
@@ -11,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import {
   Calendar,
   Check,
@@ -53,6 +55,7 @@ import {
   SecretSantaListSchema,
 } from "#shared/api/client";
 import { ApiErrorDetailIssueSchema } from "#shared/api/errors";
+import { type ListLiveEvent, ListLiveStream } from "#shared/api/list-live";
 import { SnowmanHelperIllustration } from "#shared/illustrations/snowman-helper";
 import { ClipboardService } from "#shared/lib/clipboard";
 import { cn } from "#shared/lib/cn";
@@ -113,6 +116,14 @@ const WorkspaceStatusSchema = Schema.Literals([
   "unlocked",
 ]);
 
+const LiveConnectionStatusSchema = Schema.Literals([
+  "idle",
+  "connecting",
+  "live",
+  "reconnecting",
+  "offline",
+]);
+
 export const ListDetailMessage = UiSchema.TaggedEnum({
   LoadedOrigin: { origin: Schema.String },
   CompletedLoadList: { guard: ListRequestGuardSchema, list: SecretSantaListSchema },
@@ -159,10 +170,31 @@ export const ListDetailMessage = UiSchema.TaggedEnum({
   RosterReportedLocked: {},
   RosterReportedMissing: {},
   DrawnRefreshRequested: {},
+  DrawnListReplaced: { list: SecretSantaListSchema },
   CompletedRefreshList: { guard: ListRequestGuardSchema, list: SecretSantaListSchema },
   ReportedRefreshLocked: { guard: ListRequestGuardSchema },
   ReportedRefreshMissing: { guard: ListRequestGuardSchema },
   IgnoredRefreshFailure: { guard: ListRequestGuardSchema },
+  LiveConnectionChanged: { status: LiveConnectionStatusSchema },
+  LiveSnapshotReceived: { list: SecretSantaListSchema },
+  LiveDeliveryUpdated: {
+    listId: Schema.String,
+    participantId: Schema.String,
+    emailStatus: Schema.Literals(["sent", "failed"]),
+    lastEmailSentAt: Schema.NullOr(Schema.String),
+    lastEmailError: Schema.NullOr(Schema.String),
+  },
+  LiveParticipantRevealed: {
+    listId: Schema.String,
+    participantId: Schema.String,
+    revealedAt: Schema.String,
+  },
+  LiveListUpdated: {
+    listId: Schema.String,
+    reason: Schema.String,
+  },
+  LiveReportedLocked: {},
+  LiveReportedMissing: {},
 });
 type ListDetailMessage = typeof ListDetailMessage.Type;
 
@@ -173,6 +205,42 @@ function initEditFormFromList(list: SecretSantaList | null) {
     budget: list?.budget ?? "",
     description: list?.description ?? "",
   });
+}
+
+function mapLiveEventToMessage(event: ListLiveEvent): ListDetailMessage {
+  switch (event._tag) {
+    case "Connecting":
+      return ListDetailMessage.LiveConnectionChanged({ status: "connecting" });
+    case "Connected":
+      return ListDetailMessage.LiveSnapshotReceived({ list: event.list });
+    case "DeliveryUpdated":
+      return ListDetailMessage.LiveDeliveryUpdated({
+        listId: event.listId,
+        participantId: event.participantId,
+        emailStatus: event.emailStatus,
+        lastEmailSentAt: event.lastEmailSentAt,
+        lastEmailError: event.lastEmailError,
+      });
+    case "ParticipantRevealed":
+      return ListDetailMessage.LiveParticipantRevealed({
+        listId: event.listId,
+        participantId: event.participantId,
+        revealedAt: event.revealedAt,
+      });
+    case "ListUpdated":
+      return ListDetailMessage.LiveListUpdated({
+        listId: event.listId,
+        reason: event.reason,
+      });
+    case "Reconnecting":
+      return ListDetailMessage.LiveConnectionChanged({ status: "reconnecting" });
+    case "Offline":
+      return ListDetailMessage.LiveConnectionChanged({ status: "offline" });
+    case "Locked":
+      return ListDetailMessage.LiveReportedLocked();
+    case "NotFound":
+      return ListDetailMessage.LiveReportedMissing();
+  }
 }
 
 function isCurrentGuard(
@@ -557,6 +625,7 @@ function resetUnlockedState(nextSeq: number) {
     drawing: false,
     drawError: Option.none<string>(),
     focusDrawnHeading: false,
+    liveStatus: "idle" as const,
   };
 }
 
@@ -596,6 +665,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
     drawing: Schema.Boolean,
     drawError: Schema.Option(Schema.String),
     focusDrawnHeading: Schema.Boolean,
+    liveStatus: LiveConnectionStatusSchema,
   }),
   message: ListDetailMessage,
 }).make({
@@ -897,6 +967,106 @@ export const ListDetailRoutePageNoDeps = Html.component({
         RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId: $.model.listId } }),
       );
     },
+    DrawnListReplaced: ($, { list }) => {
+      if ($.model.status !== "unlocked" || list.id !== $.model.listId) {
+        return $.model;
+      }
+      return $.evolve({
+        list,
+        editForm: initEditFormFromList(list),
+        focusDrawnHeading: false,
+      });
+    },
+    LiveConnectionChanged: ($, { status }) => {
+      if ($.model.status !== "unlocked") {
+        return $.model;
+      }
+      return $.evolve({ liveStatus: status });
+    },
+    LiveSnapshotReceived: ($, { list }) => {
+      if ($.model.status !== "unlocked" || list.id !== $.model.listId) {
+        return $.model;
+      }
+      return $.evolve({
+        list,
+        liveStatus: "live",
+      });
+    },
+    LiveDeliveryUpdated: (
+      $,
+      { listId, participantId, emailStatus, lastEmailSentAt, lastEmailError },
+    ) => {
+      if ($.model.status !== "unlocked" || $.model.list === null || $.model.list.id !== listId) {
+        return $.model;
+      }
+      return $.evolve({
+        liveStatus: "live",
+        list: {
+          ...$.model.list,
+          participants: $.model.list.participants.map((p) =>
+            p.id === participantId && p.assignment !== null
+              ? {
+                  ...p,
+                  assignment: {
+                    ...p.assignment,
+                    emailStatus,
+                    lastEmailSentAt,
+                    lastEmailError,
+                  },
+                }
+              : p,
+          ),
+        },
+      });
+    },
+    LiveParticipantRevealed: ($, { listId, participantId, revealedAt }) => {
+      if ($.model.status !== "unlocked" || $.model.list === null || $.model.list.id !== listId) {
+        return $.model;
+      }
+      return $.evolve({
+        liveStatus: "live",
+        list: {
+          ...$.model.list,
+          participants: $.model.list.participants.map((p) =>
+            p.id === participantId && p.assignment !== null
+              ? {
+                  ...p,
+                  assignment: {
+                    ...p.assignment,
+                    revealedAt,
+                  },
+                }
+              : p,
+          ),
+        },
+      });
+    },
+    LiveListUpdated: ($, { listId, reason }) => {
+      if ($.model.status !== "unlocked" || $.model.listId !== listId) {
+        return $.model;
+      }
+      if (reason === "list_deleted") {
+        return $.evolve({
+          status: "not_found",
+          ...resetUnlockedState($.model.requestSeq + 1),
+        });
+      }
+      const nextRefreshSeq = $.model.refreshSeq + 1;
+      return $.evolve({
+        liveStatus: "live",
+        refreshSeq: nextRefreshSeq,
+      }).run(RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId } }));
+    },
+    LiveReportedLocked: ($) =>
+      $.evolve({
+        status: "locked",
+        ...resetUnlockedState($.model.requestSeq + 1),
+      }),
+    LiveReportedMissing: ($) =>
+      $.evolve({
+        status: "not_found",
+        ...resetUnlockedState($.model.requestSeq + 1),
+      }),
     CompletedRefreshList: ($, { guard, list }) => {
       if (
         !isMatchingListGuard($.model.refreshSeq, $.model.listId, guard) ||
@@ -975,6 +1145,17 @@ export const ListDetailRoutePageNoDeps = Html.component({
         ...resetUnlockedState($.model.requestSeq + 1),
       }),
   },
+  subscriptions: ({ model }) => [
+    model.status === "unlocked" &&
+      model.list !== null &&
+      Subscription.make("listLive", model.listId, (listId) =>
+        Stream.unwrap(
+          Effect.map(ListLiveStream, (live) =>
+            live.subscribe(listId).pipe(Stream.map(mapLiveEventToMessage)),
+          ),
+        ),
+      ),
+  ],
   head: ({ model }) => [
     Head.title(
       model.status === "unlocked" && model.list !== null
@@ -1155,6 +1336,30 @@ export const ListDetailRoutePageNoDeps = Html.component({
                         Badge(h, {
                           variant: list.status === "drawn" ? "secondary" : "tertiary",
                         }).children(list.status === "drawn" ? "Drawn" : "Draft"),
+                        model.liveStatus === "live"
+                          ? h.span
+                              .attr("data-testid", "live-status-pill")
+                              .attr("role", "status")
+                              .class(
+                                "inline-flex items-center gap-1.5 rounded-full bg-info-container px-2.5 py-0.5 text-label-sm font-semibold text-on-info-container",
+                              )
+                              .children(
+                                h.span
+                                  .attr("aria-hidden", "true")
+                                  .class(
+                                    "size-2 rounded-full bg-info animate-pulse motion-reduce:animate-none",
+                                  ),
+                                "Live",
+                              )
+                          : model.liveStatus === "reconnecting"
+                            ? Badge(h, { variant: "tertiary" })
+                                .attr("data-testid", "live-status-pill")
+                                .children("Reconnecting…")
+                            : model.liveStatus === "offline"
+                              ? Badge(h, { variant: "outline" })
+                                  .attr("data-testid", "live-status-pill")
+                                  .children("Offline")
+                              : undefined,
                       ),
                       h.div
                         .class(
@@ -1503,6 +1708,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
                       DrawnAssignmentsEvents.match(event, {
                         ParticipantUpdated: ({ participant }) =>
                           ListDetailMessage.RosterParticipantUpdated({ participant }),
+                        ListReplaced: ({ list: replacedList }) =>
+                          ListDetailMessage.DrawnListReplaced({ list: replacedList }),
                         RefreshRequested: () => ListDetailMessage.DrawnRefreshRequested(),
                         ListLocked: () => ListDetailMessage.RosterReportedLocked(),
                         ListMissing: () => ListDetailMessage.RosterReportedMissing(),

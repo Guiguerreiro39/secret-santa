@@ -19,23 +19,47 @@ import {
   Gift,
   Lock,
   Mail,
+  Pencil,
   RefreshCw,
+  RotateCcw,
   Send,
   ShieldCheck,
+  Shuffle,
+  Trash2,
+  UserPlus,
+  X,
 } from "lucide";
 import {
   extractApiFormFailure,
   isMatchingListGuard,
   ListRequestGuardSchema,
+  trimToNull,
 } from "#features/lists/model/list-form";
-import { getParticipantInitials } from "#features/lists/model/participant-form";
 import {
+  applyParticipantApiFormError,
+  extractParticipantApiFormFailure,
+  getParticipantInitials,
+  MIN_PARTICIPANTS_TO_DRAW,
+  ParticipantValidation,
+} from "#features/lists/model/participant-form";
+import {
+  renderAddLateParticipantDialog,
+  renderEditDrawnParticipantDialog,
+  renderMinParticipantsGuidanceDialog,
+  renderRedrawListDialog,
+  renderRemoveDrawnParticipantDialog,
+  renderResetToDraftDialog,
+} from "#features/lists/ui/drawn-mutations-dialogs";
+import {
+  AffectedGiverSummarySchema,
   ApiClient,
   type AssignmentEmailStatus,
   type Participant,
   ParticipantSchema,
   ResendScopeSchema,
+  SecretSantaListSchema,
 } from "#shared/api/client";
+import { ApiErrorDetailIssueSchema } from "#shared/api/errors";
 import { ClipboardService } from "#shared/lib/clipboard";
 import { cn } from "#shared/lib/cn";
 import { Badge } from "#shared/ui/badge";
@@ -47,13 +71,15 @@ import {
   cardHeaderClass,
   cardTitleClass,
 } from "#shared/ui/card";
-import { FormErrorBanner } from "#shared/ui/form";
+import { FormErrorBanner, FormFocusInvalid } from "#shared/ui/form";
 import { Icon } from "#shared/ui/icon";
 import { Separator } from "#shared/ui/separator";
 import { Spinner } from "#shared/ui/spinner";
 import { Switch, switchRootClass, switchThumbClass } from "#shared/ui/switch";
 
 const DrawnHeadingRef = Html.ref("DrawnAssignmentsHeading", "h2");
+const AddLateParticipantFormRef = Html.ref("AddLateParticipantForm", "form");
+const EditDrawnParticipantFormRef = Html.ref("EditDrawnParticipantForm", "form");
 
 export const FocusDrawnHeading = Command.make(
   "DrawnAssignments.focusHeading",
@@ -86,18 +112,29 @@ export type DrawnAssignmentsProps = typeof DrawnAssignmentsProps.Type;
 
 export const DrawnAssignmentsEvents = UiSchema.TaggedEnum({
   ParticipantUpdated: { participant: ParticipantSchema },
+  ListReplaced: { list: SecretSantaListSchema },
   RefreshRequested: {},
   ListLocked: {},
   ListMissing: {},
 });
 export type DrawnAssignmentsEvent = typeof DrawnAssignmentsEvents.Type;
 
-const ActionLaneSchema = Schema.Literals(["bulkResend", "rowResend", "copyLink"]);
+const ActionLaneSchema = Schema.Literals([
+  "bulkResend",
+  "rowResend",
+  "copyLink",
+  "splice",
+  "edit",
+  "collapse",
+  "redraw",
+  "reset",
+]);
 type ActionLane = typeof ActionLaneSchema.Type;
 
 export const DrawnAssignmentsMessage = UiSchema.TaggedEnum({
   ToggledRevealAll: { checked: Schema.Boolean },
   ToggledRowPairing: { participantId: Schema.String },
+  DismissedMutationFeedback: {},
   ClickedCopyRevealLink: { participantId: Schema.String, participantName: Schema.String },
   SucceededCopyRevealLink: {
     guard: ListRequestGuardSchema,
@@ -130,16 +167,111 @@ export const DrawnAssignmentsMessage = UiSchema.TaggedEnum({
     guard: ListRequestGuardSchema,
     message: Schema.String,
   },
+  SetAddDialogOpen: { open: Schema.Boolean },
+  ChangedAddName: { value: Schema.String },
+  BlurredAddName: {},
+  ChangedAddEmail: { value: Schema.String },
+  BlurredAddEmail: {},
+  ChangedAddGiftHint: { value: Schema.String },
+  BlurredAddGiftHint: {},
+  SubmittedAddLateParticipant: {},
+  SucceededAddLateParticipant: {
+    guard: ListRequestGuardSchema,
+    participant: ParticipantSchema,
+    affectedGiver: Schema.NullOr(AffectedGiverSummarySchema),
+  },
+  FailedAddLateParticipant: {
+    guard: ListRequestGuardSchema,
+    status: Schema.optional(Schema.Number),
+    code: Schema.optional(Schema.String),
+    message: Schema.String,
+    issues: Schema.optional(Schema.Array(ApiErrorDetailIssueSchema)),
+  },
+  RequestedEditParticipant: { participant: ParticipantSchema },
+  ClosedEditDialog: {},
+  ChangedEditName: { value: Schema.String },
+  BlurredEditName: {},
+  ChangedEditEmail: { value: Schema.String },
+  BlurredEditEmail: {},
+  ChangedEditGiftHint: { value: Schema.String },
+  BlurredEditGiftHint: {},
+  SubmittedEditParticipant: {},
+  SucceededEditParticipant: {
+    guard: ListRequestGuardSchema,
+    participant: ParticipantSchema,
+    emailRotated: Schema.Boolean,
+  },
+  FailedEditParticipant: {
+    guard: ListRequestGuardSchema,
+    status: Schema.optional(Schema.Number),
+    code: Schema.optional(Schema.String),
+    message: Schema.String,
+    issues: Schema.optional(Schema.Array(ApiErrorDetailIssueSchema)),
+  },
+  RequestedRemoveParticipant: { participantId: Schema.String },
+  ClosedRemoveDialog: {},
+  ClosedMinParticipantsDialog: {},
+  ChoseAddFirstFromMinDialog: {},
+  ChoseResetFromMinDialog: {},
+  ConfirmedRemoveParticipant: {},
+  SucceededRemoveParticipant: {
+    guard: ListRequestGuardSchema,
+    deletedParticipantId: Schema.String,
+    removedName: Schema.String,
+    affectedGiver: Schema.NullOr(AffectedGiverSummarySchema),
+  },
+  FailedRemoveParticipant: {
+    guard: ListRequestGuardSchema,
+    code: Schema.optional(Schema.String),
+    message: Schema.String,
+  },
+  SetRedrawDialogOpen: { open: Schema.Boolean },
+  ConfirmedRedrawList: {},
+  SucceededRedrawList: {
+    guard: ListRequestGuardSchema,
+    list: SecretSantaListSchema,
+  },
+  FailedRedrawList: {
+    guard: ListRequestGuardSchema,
+    message: Schema.String,
+  },
+  SetResetDialogOpen: { open: Schema.Boolean },
+  ConfirmedResetList: {},
+  SucceededResetList: {
+    guard: ListRequestGuardSchema,
+    list: SecretSantaListSchema,
+  },
+  FailedResetList: {
+    guard: ListRequestGuardSchema,
+    message: Schema.String,
+  },
   ReportedLocked: { lane: ActionLaneSchema, guard: ListRequestGuardSchema },
   ReportedMissing: { lane: ActionLaneSchema, guard: ListRequestGuardSchema },
 });
 type DrawnAssignmentsMessage = typeof DrawnAssignmentsMessage.Type;
+
+function initBlankParticipantForm() {
+  return ParticipantValidation.init({ name: "", email: "", giftHint: "" });
+}
+
+function initEditParticipantForm(participant: Participant | null) {
+  return ParticipantValidation.init({
+    name: participant?.name ?? "",
+    email: participant?.email ?? "",
+    giftHint: participant?.giftHint ?? "",
+  });
+}
 
 function seqForLane(
   model: {
     readonly bulkResendSeq: number;
     readonly rowResendSeq: number;
     readonly copyLinkSeq: number;
+    readonly spliceSeq: number;
+    readonly editSeq: number;
+    readonly collapseSeq: number;
+    readonly redrawSeq: number;
+    readonly resetSeq: number;
   },
   lane: ActionLane,
 ): number {
@@ -150,6 +282,16 @@ function seqForLane(
       return model.rowResendSeq;
     case "copyLink":
       return model.copyLinkSeq;
+    case "splice":
+      return model.spliceSeq;
+    case "edit":
+      return model.editSeq;
+    case "collapse":
+      return model.collapseSeq;
+    case "redraw":
+      return model.redrawSeq;
+    case "reset":
+      return model.resetSeq;
   }
 }
 
@@ -443,10 +585,337 @@ export class BulkResendEmailsCommand extends Command.Service<BulkResendEmailsCom
   );
 }
 
+export class SpliceParticipantCommand extends Command.Service<SpliceParticipantCommand>()(
+  "features/lists/SpliceParticipantCommand",
+  {
+    args: {
+      guard: ListRequestGuardSchema,
+      name: Schema.String,
+      email: Schema.String,
+      giftHint: Schema.String,
+    },
+    success: DrawnAssignmentsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+      const toaster = yield* Toaster;
+
+      return ({ guard, name, email, giftHint }) =>
+        api
+          .createParticipant(guard.listId, {
+            payload: {
+              name: name.trim(),
+              email: email.trim().toLowerCase(),
+              giftHint: trimToNull(giftHint),
+            },
+          })
+          .pipe(
+            Effect.tap((created) =>
+              toaster.add({
+                id: `splice-added-${created.id}`,
+                title: `${created.name} spliced into the cycle`,
+                description:
+                  created.affectedGiver !== null
+                    ? `Only ${created.affectedGiver.name} was reassigned and emailed an updated Reveal Link.`
+                    : "Fresh invite emails have been queued.",
+                type: "success",
+              }),
+            ),
+            Effect.map((created) =>
+              DrawnAssignmentsMessage.SucceededAddLateParticipant({
+                guard,
+                participant: {
+                  id: created.id,
+                  listId: created.listId,
+                  name: created.name,
+                  email: created.email,
+                  giftHint: created.giftHint,
+                  assignment: created.assignment,
+                  createdAt: created.createdAt,
+                  updatedAt: created.updatedAt,
+                },
+                affectedGiver: created.affectedGiver,
+              }),
+            ),
+            Effect.catch((err): Effect.Effect<DrawnAssignmentsMessage> => {
+              if (err._tag === "UnauthorizedError") {
+                return Effect.succeed(
+                  DrawnAssignmentsMessage.ReportedLocked({ lane: "splice", guard }),
+                );
+              }
+              if (err._tag === "NotFoundError") {
+                return Effect.succeed(
+                  DrawnAssignmentsMessage.ReportedMissing({ lane: "splice", guard }),
+                );
+              }
+              return Effect.succeed(
+                DrawnAssignmentsMessage.FailedAddLateParticipant({
+                  guard,
+                  ...extractParticipantApiFormFailure(err, {
+                    fallbackMessage: "Could not add this late Participant. Please try again.",
+                  }),
+                }),
+              );
+            }),
+          );
+    }),
+  );
+}
+
+export class UpdateDrawnParticipantCommand extends Command.Service<UpdateDrawnParticipantCommand>()(
+  "features/lists/UpdateDrawnParticipantCommand",
+  {
+    args: {
+      guard: ListRequestGuardSchema,
+      participantId: Schema.String,
+      name: Schema.String,
+      email: Schema.String,
+      giftHint: Schema.String,
+      emailRotated: Schema.Boolean,
+    },
+    success: DrawnAssignmentsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+      const toaster = yield* Toaster;
+
+      return ({ guard, participantId, name, email, giftHint, emailRotated }) =>
+        api
+          .updateParticipant(guard.listId, participantId, {
+            payload: {
+              name: name.trim(),
+              email: email.trim().toLowerCase(),
+              giftHint: trimToNull(giftHint),
+            },
+          })
+          .pipe(
+            Effect.tap((participant) =>
+              toaster.add({
+                id: `drawn-edit-${participant.id}`,
+                title: emailRotated
+                  ? `Updated ${participant.name} & rotated Reveal Link`
+                  : `Updated ${participant.name}`,
+                description: emailRotated
+                  ? `Their old Reveal Link was revoked and a fresh invite was queued to ${participant.email}.`
+                  : "Saved in place with no extra emails sent.",
+                type: "success",
+              }),
+            ),
+            Effect.map((participant) =>
+              DrawnAssignmentsMessage.SucceededEditParticipant({
+                guard,
+                participant,
+                emailRotated,
+              }),
+            ),
+            Effect.catch((err): Effect.Effect<DrawnAssignmentsMessage> => {
+              if (err._tag === "UnauthorizedError") {
+                return Effect.succeed(
+                  DrawnAssignmentsMessage.ReportedLocked({ lane: "edit", guard }),
+                );
+              }
+              if (err._tag === "NotFoundError") {
+                return Effect.succeed(
+                  DrawnAssignmentsMessage.FailedEditParticipant({
+                    guard,
+                    status: 404,
+                    message: "This Participant could not be found. Refresh the list and try again.",
+                  }),
+                );
+              }
+              return Effect.succeed(
+                DrawnAssignmentsMessage.FailedEditParticipant({
+                  guard,
+                  ...extractParticipantApiFormFailure(err, {
+                    fallbackMessage: "Could not save Participant changes. Please try again.",
+                  }),
+                }),
+              );
+            }),
+          );
+    }),
+  );
+}
+
+export class CollapseParticipantCommand extends Command.Service<CollapseParticipantCommand>()(
+  "features/lists/CollapseParticipantCommand",
+  {
+    args: {
+      guard: ListRequestGuardSchema,
+      participantId: Schema.String,
+      participantName: Schema.String,
+    },
+    success: DrawnAssignmentsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+      const toaster = yield* Toaster;
+
+      return ({ guard, participantId, participantName }) =>
+        api.deleteParticipant(guard.listId, participantId).pipe(
+          Effect.tap(({ affectedGiver }) =>
+            toaster.add({
+              id: `collapse-removed-${participantId}`,
+              title: `${participantName} removed via Cycle Collapse`,
+              description:
+                affectedGiver !== null
+                  ? `Only ${affectedGiver.name} was reassigned and emailed an updated Reveal Link.`
+                  : "Participant removed from the exchange.",
+              type: "info",
+            }),
+          ),
+          Effect.map(({ deletedParticipantId, affectedGiver }) =>
+            DrawnAssignmentsMessage.SucceededRemoveParticipant({
+              guard,
+              deletedParticipantId,
+              removedName: participantName,
+              affectedGiver,
+            }),
+          ),
+          Effect.catch((err): Effect.Effect<DrawnAssignmentsMessage> => {
+            if (err._tag === "UnauthorizedError") {
+              return Effect.succeed(
+                DrawnAssignmentsMessage.ReportedLocked({ lane: "collapse", guard }),
+              );
+            }
+            if (err._tag === "NotFoundError") {
+              return Effect.succeed(
+                DrawnAssignmentsMessage.FailedRemoveParticipant({
+                  guard,
+                  message: "This Participant was already removed. Refresh the list to sync.",
+                }),
+              );
+            }
+            const failure = extractParticipantApiFormFailure(err, {
+              fallbackMessage: "Could not remove this Participant right now. Please try again.",
+            });
+            return Effect.succeed(
+              DrawnAssignmentsMessage.FailedRemoveParticipant({
+                guard,
+                ...(failure.code !== undefined ? { code: failure.code } : {}),
+                message: failure.message,
+              }),
+            );
+          }),
+        );
+    }),
+  );
+}
+
+export class RedrawListCommand extends Command.Service<RedrawListCommand>()(
+  "features/lists/RedrawListCommand",
+  {
+    args: {
+      guard: ListRequestGuardSchema,
+    },
+    success: DrawnAssignmentsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+      const toaster = yield* Toaster;
+
+      return ({ guard }) =>
+        api.redrawList(guard.listId).pipe(
+          Effect.tap((list) =>
+            toaster.add({
+              id: `list-redrawn-${list.id}`,
+              title: "Secret Santa redrawn!",
+              description: `All prior Reveal Links were revoked and updated invites were queued for all ${list.participants.length} Participants.`,
+              type: "success",
+            }),
+          ),
+          Effect.map((list) => DrawnAssignmentsMessage.SucceededRedrawList({ guard, list })),
+          Effect.catch((err): Effect.Effect<DrawnAssignmentsMessage> => {
+            if (err._tag === "UnauthorizedError") {
+              return Effect.succeed(
+                DrawnAssignmentsMessage.ReportedLocked({ lane: "redraw", guard }),
+              );
+            }
+            if (err._tag === "NotFoundError") {
+              return Effect.succeed(
+                DrawnAssignmentsMessage.ReportedMissing({ lane: "redraw", guard }),
+              );
+            }
+            const failure = extractApiFormFailure(err, {
+              fallbackMessage: "Could not redraw this Secret Santa List. Please try again.",
+              rateLimitMessage: "Too many requests right now. Wait a moment and try again.",
+            });
+            return Effect.succeed(
+              DrawnAssignmentsMessage.FailedRedrawList({ guard, message: failure.message }),
+            );
+          }),
+        );
+    }),
+  );
+}
+
+export class ResetListCommand extends Command.Service<ResetListCommand>()(
+  "features/lists/ResetListCommand",
+  {
+    args: {
+      guard: ListRequestGuardSchema,
+    },
+    success: DrawnAssignmentsMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+      const toaster = yield* Toaster;
+
+      return ({ guard }) =>
+        api.resetList(guard.listId).pipe(
+          Effect.tap((list) =>
+            toaster.add({
+              id: `list-reset-${list.id}`,
+              title: "List reset to Draft",
+              description:
+                "All Assignments and prior Reveal Links were cleared. Edit your roster and draw again whenever you’re ready.",
+              type: "info",
+            }),
+          ),
+          Effect.map((list) => DrawnAssignmentsMessage.SucceededResetList({ guard, list })),
+          Effect.catch((err): Effect.Effect<DrawnAssignmentsMessage> => {
+            if (err._tag === "UnauthorizedError") {
+              return Effect.succeed(
+                DrawnAssignmentsMessage.ReportedLocked({ lane: "reset", guard }),
+              );
+            }
+            if (err._tag === "NotFoundError") {
+              return Effect.succeed(
+                DrawnAssignmentsMessage.ReportedMissing({ lane: "reset", guard }),
+              );
+            }
+            const failure = extractApiFormFailure(err, {
+              fallbackMessage: "Could not reset this Secret Santa List. Please try again.",
+              rateLimitMessage: "Too many requests right now. Wait a moment and try again.",
+            });
+            return Effect.succeed(
+              DrawnAssignmentsMessage.FailedResetList({ guard, message: failure.message }),
+            );
+          }),
+        );
+    }),
+  );
+}
+
 const DrawnAssignmentsCommandsLayer = Layer.mergeAll(
   CopyParticipantRevealLinkCommand.layer,
   ResendParticipantEmailCommand.layer,
   BulkResendEmailsCommand.layer,
+  SpliceParticipantCommand.layer,
+  UpdateDrawnParticipantCommand.layer,
+  CollapseParticipantCommand.layer,
+  RedrawListCommand.layer,
+  ResetListCommand.layer,
 );
 
 function renderEmailStatusBadge(h: Html.H<DrawnAssignmentsMessage>, status: AssignmentEmailStatus) {
@@ -476,6 +945,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
   model: Schema.Struct({
     revealAllPairings: Schema.Boolean,
     revealedParticipantIds: Schema.Array(Schema.String),
+    mutationFeedback: Schema.Option(Schema.String),
     bulkResendSeq: Schema.Number,
     bulkResendingScope: Schema.NullOr(ResendScopeSchema),
     bulkFeedback: Schema.Option(Schema.String),
@@ -486,6 +956,29 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
     copyLinkSeq: Schema.Number,
     copyingParticipantId: Schema.NullOr(Schema.String),
     copiedParticipantId: Schema.NullOr(Schema.String),
+    spliceSeq: Schema.Number,
+    addDialogOpen: Schema.Boolean,
+    addForm: ParticipantValidation.State,
+    addSubmitting: Schema.Boolean,
+    addError: Schema.Option(Schema.String),
+    editSeq: Schema.Number,
+    editingParticipantId: Schema.NullOr(Schema.String),
+    editForm: ParticipantValidation.State,
+    editSubmitting: Schema.Boolean,
+    editError: Schema.Option(Schema.String),
+    collapseSeq: Schema.Number,
+    removingParticipantId: Schema.NullOr(Schema.String),
+    minParticipantsTargetId: Schema.NullOr(Schema.String),
+    removing: Schema.Boolean,
+    removeError: Schema.Option(Schema.String),
+    redrawSeq: Schema.Number,
+    redrawDialogOpen: Schema.Boolean,
+    redrawing: Schema.Boolean,
+    redrawError: Schema.Option(Schema.String),
+    resetSeq: Schema.Number,
+    resetDialogOpen: Schema.Boolean,
+    resetting: Schema.Boolean,
+    resetError: Schema.Option(Schema.String),
   }),
   message: DrawnAssignmentsMessage,
   events: DrawnAssignmentsEvents,
@@ -494,6 +987,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
     const initial = {
       revealAllPairings: false,
       revealedParticipantIds: [] as string[],
+      mutationFeedback: Option.none<string>(),
       bulkResendSeq: 1,
       bulkResendingScope: null,
       bulkFeedback: Option.none<string>(),
@@ -504,6 +998,29 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
       copyLinkSeq: 1,
       copyingParticipantId: null,
       copiedParticipantId: null,
+      spliceSeq: 1,
+      addDialogOpen: false,
+      addForm: initBlankParticipantForm(),
+      addSubmitting: false,
+      addError: Option.none<string>(),
+      editSeq: 1,
+      editingParticipantId: null,
+      editForm: initEditParticipantForm(null),
+      editSubmitting: false,
+      editError: Option.none<string>(),
+      collapseSeq: 1,
+      removingParticipantId: null,
+      minParticipantsTargetId: null,
+      removing: false,
+      removeError: Option.none<string>(),
+      redrawSeq: 1,
+      redrawDialogOpen: false,
+      redrawing: false,
+      redrawError: Option.none<string>(),
+      resetSeq: 1,
+      resetDialogOpen: false,
+      resetting: false,
+      resetError: Option.none<string>(),
     };
     return $.props.focusHeadingOnMount
       ? $.set(initial).run(FocusDrawnHeading.make({ ref: DrawnHeadingRef }))
@@ -525,6 +1042,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         revealedParticipantIds: nextIds,
       });
     },
+    DismissedMutationFeedback: ($) => $.evolve({ mutationFeedback: Option.none() }),
     ClickedCopyRevealLink: ($, { participantId, participantName }) => {
       if ($.model.copyingParticipantId !== null) {
         return $.model;
@@ -654,6 +1172,415 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         bulkError: Option.some(message),
       });
     },
+    SetAddDialogOpen: ($, { open }) => {
+      if (!open && $.model.addSubmitting) {
+        return $.model;
+      }
+      return $.evolve({
+        addDialogOpen: open,
+        addError: Option.none(),
+        ...(open
+          ? {
+              addForm: initBlankParticipantForm(),
+              editingParticipantId: null,
+              removingParticipantId: null,
+              minParticipantsTargetId: null,
+              redrawDialogOpen: false,
+              resetDialogOpen: false,
+            }
+          : {}),
+      });
+    },
+    ChangedAddName: ($, { value }) =>
+      $.evolve({
+        addForm: ParticipantValidation.change("name", value),
+        addError: Option.none(),
+      }),
+    BlurredAddName: ($) => $.evolve({ addForm: ParticipantValidation.blur("name") }),
+    ChangedAddEmail: ($, { value }) =>
+      $.evolve({
+        addForm: ParticipantValidation.change("email", value),
+        addError: Option.none(),
+      }),
+    BlurredAddEmail: ($) => $.evolve({ addForm: ParticipantValidation.blur("email") }),
+    ChangedAddGiftHint: ($, { value }) =>
+      $.evolve({
+        addForm: ParticipantValidation.change("giftHint", value),
+        addError: Option.none(),
+      }),
+    BlurredAddGiftHint: ($) => $.evolve({ addForm: ParticipantValidation.blur("giftHint") }),
+    SubmittedAddLateParticipant: ($) => {
+      if ($.model.addSubmitting) {
+        return $.model;
+      }
+      const nextForm = ParticipantValidation.submit($.model.addForm);
+      const validated = ParticipantValidation.validate(nextForm);
+      return Option.match(validated.value, {
+        onNone: () =>
+          $.evolve({ addForm: nextForm }).run(
+            FormFocusInvalid.make({ ref: AddLateParticipantFormRef }),
+          ),
+        onSome: (values) => {
+          const nextSeq = $.model.spliceSeq + 1;
+          return $.evolve({
+            spliceSeq: nextSeq,
+            addForm: nextForm,
+            addSubmitting: true,
+            addError: Option.none(),
+          }).run(
+            SpliceParticipantCommand.make({
+              guard: { seq: nextSeq, listId: $.props.listId },
+              ...values,
+            }),
+          );
+        },
+      });
+    },
+    SucceededAddLateParticipant: ($, { guard, participant, affectedGiver }) => {
+      if (!isMatchingListGuard($.model.spliceSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      const feedback =
+        affectedGiver !== null
+          ? affectedGiver.wasRevealed
+            ? `Cycle Splice complete! ${participant.name} joined the exchange. Only ${affectedGiver.name} was reassigned—heads up, they had already revealed their previous match, so we’ve emailed them an updated Secret Santa notice.`
+            : `Cycle Splice complete! ${participant.name} joined the exchange. Only ${affectedGiver.name} (who hadn’t revealed yet) was reassigned, and both received fresh Reveal Links.`
+          : `${participant.name} joined the exchange via Cycle Splice.`;
+
+      return $.evolve({
+        addDialogOpen: false,
+        addSubmitting: false,
+        addError: Option.none(),
+        addForm: initBlankParticipantForm(),
+        mutationFeedback: Option.some(feedback),
+      }).emit(DrawnAssignmentsEvents.RefreshRequested());
+    },
+    FailedAddLateParticipant: ($, { guard, status, code, message, issues }) => {
+      if (!isMatchingListGuard($.model.spliceSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      const applied = applyParticipantApiFormError($.model.addForm, {
+        status,
+        code,
+        message,
+        issues,
+      });
+      return $.evolve({
+        addSubmitting: false,
+        addForm: applied.state,
+        addError: applied.formError,
+      }).run(FormFocusInvalid.make({ ref: AddLateParticipantFormRef }));
+    },
+    RequestedEditParticipant: ($, { participant }) =>
+      $.evolve({
+        editingParticipantId: participant.id,
+        editForm: initEditParticipantForm(participant),
+        editError: Option.none(),
+        addDialogOpen: false,
+        removingParticipantId: null,
+        minParticipantsTargetId: null,
+        redrawDialogOpen: false,
+        resetDialogOpen: false,
+      }),
+    ClosedEditDialog: ($) => {
+      if ($.model.editSubmitting) {
+        return $.model;
+      }
+      return $.evolve({
+        editingParticipantId: null,
+        editError: Option.none(),
+      });
+    },
+    ChangedEditName: ($, { value }) =>
+      $.evolve({
+        editForm: ParticipantValidation.change("name", value),
+        editError: Option.none(),
+      }),
+    BlurredEditName: ($) => $.evolve({ editForm: ParticipantValidation.blur("name") }),
+    ChangedEditEmail: ($, { value }) =>
+      $.evolve({
+        editForm: ParticipantValidation.change("email", value),
+        editError: Option.none(),
+      }),
+    BlurredEditEmail: ($) => $.evolve({ editForm: ParticipantValidation.blur("email") }),
+    ChangedEditGiftHint: ($, { value }) =>
+      $.evolve({
+        editForm: ParticipantValidation.change("giftHint", value),
+        editError: Option.none(),
+      }),
+    BlurredEditGiftHint: ($) => $.evolve({ editForm: ParticipantValidation.blur("giftHint") }),
+    SubmittedEditParticipant: ($) => {
+      if ($.model.editSubmitting || $.model.editingParticipantId === null) {
+        return $.model;
+      }
+      const target = $.props.participants.find((p) => p.id === $.model.editingParticipantId);
+      if (!target) {
+        return $.evolve({ editingParticipantId: null, editError: Option.none() });
+      }
+      const nextForm = ParticipantValidation.submit($.model.editForm);
+      const validated = ParticipantValidation.validate(nextForm);
+      return Option.match(validated.value, {
+        onNone: () =>
+          $.evolve({ editForm: nextForm }).run(
+            FormFocusInvalid.make({ ref: EditDrawnParticipantFormRef }),
+          ),
+        onSome: (values) => {
+          const nextSeq = $.model.editSeq + 1;
+          const emailRotated = values.email.trim().toLowerCase() !== target.email.toLowerCase();
+          return $.evolve({
+            editSeq: nextSeq,
+            editForm: nextForm,
+            editSubmitting: true,
+            editError: Option.none(),
+          }).run(
+            UpdateDrawnParticipantCommand.make({
+              guard: { seq: nextSeq, listId: $.props.listId },
+              participantId: target.id,
+              ...values,
+              emailRotated,
+            }),
+          );
+        },
+      });
+    },
+    SucceededEditParticipant: ($, { guard, participant, emailRotated }) => {
+      if (!isMatchingListGuard($.model.editSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      const feedback = emailRotated
+        ? `Updated ${participant.name}’s email to ${participant.email}. Their old Reveal Link was revoked and a fresh invite has been queued.`
+        : `Saved updates for ${participant.name} in place with zero extra emails sent.`;
+      return $.evolve({
+        editingParticipantId: null,
+        editSubmitting: false,
+        editError: Option.none(),
+        mutationFeedback: Option.some(feedback),
+      }).emit(DrawnAssignmentsEvents.RefreshRequested());
+    },
+    FailedEditParticipant: ($, { guard, status, code, message, issues }) => {
+      if (!isMatchingListGuard($.model.editSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      const applied = applyParticipantApiFormError($.model.editForm, {
+        status,
+        code,
+        message,
+        issues,
+      });
+      return $.evolve({
+        editSubmitting: false,
+        editForm: applied.state,
+        editError: applied.formError,
+      }).run(FormFocusInvalid.make({ ref: EditDrawnParticipantFormRef }));
+    },
+    RequestedRemoveParticipant: ($, { participantId }) => {
+      if ($.props.participants.length <= MIN_PARTICIPANTS_TO_DRAW) {
+        return $.evolve({
+          minParticipantsTargetId: participantId,
+          removingParticipantId: null,
+          removeError: Option.none(),
+          addDialogOpen: false,
+          editingParticipantId: null,
+          redrawDialogOpen: false,
+          resetDialogOpen: false,
+        });
+      }
+      return $.evolve({
+        removingParticipantId: participantId,
+        minParticipantsTargetId: null,
+        removeError: Option.none(),
+        addDialogOpen: false,
+        editingParticipantId: null,
+        redrawDialogOpen: false,
+        resetDialogOpen: false,
+      });
+    },
+    ClosedRemoveDialog: ($) => {
+      if ($.model.removing) {
+        return $.model;
+      }
+      return $.evolve({
+        removingParticipantId: null,
+        removeError: Option.none(),
+      });
+    },
+    ClosedMinParticipantsDialog: ($) => $.evolve({ minParticipantsTargetId: null }),
+    ChoseAddFirstFromMinDialog: ($) =>
+      $.evolve({
+        minParticipantsTargetId: null,
+        addDialogOpen: true,
+        addForm: initBlankParticipantForm(),
+        addError: Option.none(),
+      }),
+    ChoseResetFromMinDialog: ($) =>
+      $.evolve({
+        minParticipantsTargetId: null,
+        resetDialogOpen: true,
+        resetError: Option.none(),
+      }),
+    ConfirmedRemoveParticipant: ($) => {
+      if ($.model.removing || $.model.removingParticipantId === null) {
+        return $.model;
+      }
+      const target = $.props.participants.find((p) => p.id === $.model.removingParticipantId);
+      if (!target) {
+        return $.evolve({ removingParticipantId: null });
+      }
+      const nextSeq = $.model.collapseSeq + 1;
+      return $.evolve({
+        collapseSeq: nextSeq,
+        removing: true,
+        removeError: Option.none(),
+      }).run(
+        CollapseParticipantCommand.make({
+          guard: { seq: nextSeq, listId: $.props.listId },
+          participantId: target.id,
+          participantName: target.name,
+        }),
+      );
+    },
+    SucceededRemoveParticipant: (
+      $,
+      { guard, deletedParticipantId, removedName, affectedGiver },
+    ) => {
+      if (!isMatchingListGuard($.model.collapseSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      const feedback =
+        affectedGiver !== null
+          ? affectedGiver.wasRevealed
+            ? `Cycle Collapse complete! ${removedName} was removed. Only ${affectedGiver.name} was reassigned—heads up, they had already revealed their previous match, so we’ve emailed them an updated Secret Santa notice.`
+            : `Cycle Collapse complete! ${removedName} was removed. Only ${affectedGiver.name} (who hadn’t revealed yet) was reassigned and emailed an updated Reveal Link.`
+          : `${removedName} was removed from the exchange.`;
+
+      return $.evolve({
+        removingParticipantId: null,
+        removing: false,
+        removeError: Option.none(),
+        revealedParticipantIds: $.model.revealedParticipantIds.filter(
+          (id) => id !== deletedParticipantId,
+        ),
+        mutationFeedback: Option.some(feedback),
+      }).emit(DrawnAssignmentsEvents.RefreshRequested());
+    },
+    FailedRemoveParticipant: ($, { guard, code, message }) => {
+      if (!isMatchingListGuard($.model.collapseSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      if (code === "MIN_PARTICIPANTS_DRAWN" && $.model.removingParticipantId !== null) {
+        return $.evolve({
+          removing: false,
+          minParticipantsTargetId: $.model.removingParticipantId,
+          removingParticipantId: null,
+          removeError: Option.none(),
+        });
+      }
+      return $.evolve({
+        removing: false,
+        removeError: Option.some(message),
+      });
+    },
+    SetRedrawDialogOpen: ($, { open }) => {
+      if (!open && $.model.redrawing) {
+        return $.model;
+      }
+      return $.evolve({
+        redrawDialogOpen: open,
+        redrawError: Option.none(),
+        ...(open
+          ? {
+              addDialogOpen: false,
+              editingParticipantId: null,
+              removingParticipantId: null,
+              minParticipantsTargetId: null,
+              resetDialogOpen: false,
+            }
+          : {}),
+      });
+    },
+    ConfirmedRedrawList: ($) => {
+      if ($.model.redrawing) {
+        return $.model;
+      }
+      const nextSeq = $.model.redrawSeq + 1;
+      return $.evolve({
+        redrawSeq: nextSeq,
+        redrawing: true,
+        redrawError: Option.none(),
+      }).run(RedrawListCommand.make({ guard: { seq: nextSeq, listId: $.props.listId } }));
+    },
+    SucceededRedrawList: ($, { guard, list }) => {
+      if (!isMatchingListGuard($.model.redrawSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      return $.evolve({
+        redrawDialogOpen: false,
+        redrawing: false,
+        redrawError: Option.none(),
+        revealAllPairings: false,
+        revealedParticipantIds: [],
+        mutationFeedback: Option.some(
+          `Redraw complete! All ${list.participants.length} Participants have fresh Assignments, all previous Reveal Links are revoked, and updated notices are on their way.`,
+        ),
+      }).emit(DrawnAssignmentsEvents.ListReplaced({ list }));
+    },
+    FailedRedrawList: ($, { guard, message }) => {
+      if (!isMatchingListGuard($.model.redrawSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      return $.evolve({
+        redrawing: false,
+        redrawError: Option.some(message),
+      });
+    },
+    SetResetDialogOpen: ($, { open }) => {
+      if (!open && $.model.resetting) {
+        return $.model;
+      }
+      return $.evolve({
+        resetDialogOpen: open,
+        resetError: Option.none(),
+        ...(open
+          ? {
+              addDialogOpen: false,
+              editingParticipantId: null,
+              removingParticipantId: null,
+              minParticipantsTargetId: null,
+              redrawDialogOpen: false,
+            }
+          : {}),
+      });
+    },
+    ConfirmedResetList: ($) => {
+      if ($.model.resetting) {
+        return $.model;
+      }
+      const nextSeq = $.model.resetSeq + 1;
+      return $.evolve({
+        resetSeq: nextSeq,
+        resetting: true,
+        resetError: Option.none(),
+      }).run(ResetListCommand.make({ guard: { seq: nextSeq, listId: $.props.listId } }));
+    },
+    SucceededResetList: ($, { guard, list }) => {
+      if (!isMatchingListGuard($.model.resetSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      return $.evolve({
+        resetDialogOpen: false,
+        resetting: false,
+        resetError: Option.none(),
+      }).emit(DrawnAssignmentsEvents.ListReplaced({ list }));
+    },
+    FailedResetList: ($, { guard, message }) => {
+      if (!isMatchingListGuard($.model.resetSeq, $.props.listId, guard)) {
+        return $.model;
+      }
+      return $.evolve({
+        resetting: false,
+        resetError: Option.some(message),
+      });
+    },
     ReportedLocked: ($, { lane, guard }) => {
       if (!isMatchingListGuard(seqForLane($.model, lane), $.props.listId, guard)) {
         return $.model;
@@ -662,6 +1589,11 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         bulkResendingScope: null,
         resendingParticipantId: null,
         copyingParticipantId: null,
+        addSubmitting: false,
+        editSubmitting: false,
+        removing: false,
+        redrawing: false,
+        resetting: false,
       }).emit(DrawnAssignmentsEvents.ListLocked());
     },
     ReportedMissing: ($, { lane, guard }) => {
@@ -672,6 +1604,11 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         bulkResendingScope: null,
         resendingParticipantId: null,
         copyingParticipantId: null,
+        addSubmitting: false,
+        editSubmitting: false,
+        removing: false,
+        redrawing: false,
+        resetting: false,
       }).emit(DrawnAssignmentsEvents.ListMissing());
     },
   },
@@ -700,6 +1637,33 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
       }
     }
     const unopenedCount = totalCount - revealedCount;
+    const validatedAdd = ParticipantValidation.validate(model.addForm);
+    const validatedEdit = ParticipantValidation.validate(model.editForm);
+    const editTarget =
+      model.editingParticipantId !== null
+        ? (participants.find((p) => p.id === model.editingParticipantId) ?? null)
+        : null;
+    const emailWillRotate =
+      editTarget !== null &&
+      model.editForm.values.email.trim().toLowerCase() !== editTarget.email.toLowerCase();
+    const removeTarget =
+      model.removingParticipantId !== null
+        ? (participants.find((p) => p.id === model.removingParticipantId) ?? null)
+        : null;
+    const affectedCollapseGiver =
+      removeTarget !== null
+        ? (participants.find((p) => p.assignment?.recipientId === removeTarget.id) ?? null)
+        : null;
+    const minParticipantsTarget =
+      model.minParticipantsTargetId !== null
+        ? (participants.find((p) => p.id === model.minParticipantsTargetId) ?? null)
+        : null;
+    const anyDialogMutationBusy =
+      model.addSubmitting ||
+      model.editSubmitting ||
+      model.removing ||
+      model.redrawing ||
+      model.resetting;
 
     return h.section
       .attr("aria-labelledby", "drawn-assignments-heading")
@@ -707,37 +1671,57 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
       .class(cardClass())
       .children(
         h.div.class(cardHeaderClass("space-y-5")).children(
-          h.div
-            .class("flex flex-wrap items-start justify-between gap-4")
-            .children(
-              h.div
-                .class("space-y-1.5 min-w-0")
-                .children(
-                  h.div
-                    .class("flex items-center gap-2 text-secondary")
-                    .children(
-                      Icon(h, Gift, { className: "size-5" }),
-                      h.h2
-                        .ref(DrawnHeadingRef)
-                        .attr("id", "drawn-assignments-heading")
-                        .attr("tabindex", "-1")
-                        .class(
-                          cardTitleClass(
-                            "rounded-lg focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/35",
-                          ),
-                        )
-                        .children("Drawn Assignments & Delivery"),
-                    ),
-                  h.p
-                    .class(cardDescriptionClass())
-                    .children(
-                      "Every Participant has a unique Secret Santa Assignment. Assignments stay masked behind the Spoiler Shield by default.",
-                    ),
-                ),
+          h.div.class("flex flex-wrap items-start justify-between gap-4").children(
+            h.div
+              .class("space-y-1.5 min-w-0")
+              .children(
+                h.div
+                  .class("flex items-center gap-2 text-secondary")
+                  .children(
+                    Icon(h, Gift, { className: "size-5" }),
+                    h.h2
+                      .ref(DrawnHeadingRef)
+                      .attr("id", "drawn-assignments-heading")
+                      .attr("tabindex", "-1")
+                      .class(
+                        cardTitleClass(
+                          "rounded-lg focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/35",
+                        ),
+                      )
+                      .children("Drawn Assignments & Delivery"),
+                  ),
+                h.p
+                  .class(cardDescriptionClass())
+                  .children(
+                    "Every Participant has a unique Secret Santa Assignment. Assignments stay masked behind the Spoiler Shield by default.",
+                  ),
+              ),
+            h.div.class("flex flex-wrap items-center gap-2 shrink-0").children(
               Badge(h, { variant: "secondary", className: "tabular-nums shrink-0" }).children(
                 `${totalCount} Participants`,
               ),
+              Button(h, {
+                variant: "default",
+                size: "sm",
+                props: { disabled: anyDialogMutationBusy },
+                onPress: DrawnAssignmentsMessage.SetAddDialogOpen({ open: true }),
+              }).children(Icon(h, UserPlus, { className: "size-3.5" }), "Add Late Participant"),
+              Button(h, {
+                variant: "outline",
+                size: "sm",
+                props: { disabled: anyDialogMutationBusy },
+                onPress: DrawnAssignmentsMessage.SetRedrawDialogOpen({ open: true }),
+              }).children(Icon(h, Shuffle, { className: "size-3.5" }), "Redraw All"),
+              Button(h, {
+                variant: "ghost",
+                size: "sm",
+                className:
+                  "text-destructive hover:bg-destructive-container hover:text-on-destructive-container",
+                props: { disabled: anyDialogMutationBusy },
+                onPress: DrawnAssignmentsMessage.SetResetDialogOpen({ open: true }),
+              }).children(Icon(h, RotateCcw, { className: "size-3.5" }), "Reset to Draft"),
             ),
+          ),
 
           // Festive Delivery & Reveal Summary Strip (flat surface-container-low wells — zero nested shadows)
           h.div
@@ -890,6 +1874,27 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
 
           FormErrorBanner(h, { error: model.bulkError }),
 
+          Option.isSome(model.mutationFeedback)
+            ? h.div
+                .attr("data-testid", "mutation-feedback-banner")
+                .attr("role", "status")
+                .attr("aria-live", "polite")
+                .class(
+                  "flex items-start justify-between gap-3 rounded-xl border border-tertiary/45 bg-tertiary-container px-4 py-3 text-body-sm text-on-tertiary-container",
+                )
+                .children(
+                  h.p.class("text-pretty").children(model.mutationFeedback.value),
+                  h.button
+                    .attr("type", "button")
+                    .attr("aria-label", "Dismiss update notice")
+                    .on("click", DrawnAssignmentsMessage.DismissedMutationFeedback())
+                    .class(
+                      "inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-on-tertiary-container/80 hover:bg-surface-container-lowest/20 hover:text-on-tertiary-container focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/35 cursor-pointer",
+                    )
+                    .children(Icon(h, X, { className: "size-4" })),
+                )
+            : undefined,
+
           Option.isSome(model.bulkFeedback)
             ? h.div
                 .attr("role", "status")
@@ -922,12 +1927,89 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
                   isCopied: model.copiedParticipantId === participant.id,
                   isResending: model.resendingParticipantId === participant.id,
                   anyRowBusy:
-                    model.copyingParticipantId !== null || model.resendingParticipantId !== null,
+                    model.copyingParticipantId !== null ||
+                    model.resendingParticipantId !== null ||
+                    anyDialogMutationBusy,
                   rowFeedback: model.rowFeedbackById[participant.id],
                 }),
               ),
             ),
         ),
+
+        renderAddLateParticipantDialog(h, {
+          listId: h.props.listId,
+          open: model.addDialogOpen,
+          formRef: AddLateParticipantFormRef,
+          fields: validatedAdd.fields,
+          submitting: model.addSubmitting,
+          error: model.addError,
+          onOpenChange: (open) => DrawnAssignmentsMessage.SetAddDialogOpen({ open }),
+          onChangeName: (value) => DrawnAssignmentsMessage.ChangedAddName({ value }),
+          onBlurName: DrawnAssignmentsMessage.BlurredAddName(),
+          onChangeEmail: (value) => DrawnAssignmentsMessage.ChangedAddEmail({ value }),
+          onBlurEmail: DrawnAssignmentsMessage.BlurredAddEmail(),
+          onChangeGiftHint: (value) => DrawnAssignmentsMessage.ChangedAddGiftHint({ value }),
+          onBlurGiftHint: DrawnAssignmentsMessage.BlurredAddGiftHint(),
+          onSubmit: DrawnAssignmentsMessage.SubmittedAddLateParticipant(),
+        }),
+
+        renderEditDrawnParticipantDialog(h, {
+          listId: h.props.listId,
+          target: editTarget,
+          formRef: EditDrawnParticipantFormRef,
+          fields: validatedEdit.fields,
+          emailWillRotate,
+          submitting: model.editSubmitting,
+          error: model.editError,
+          onClose: DrawnAssignmentsMessage.ClosedEditDialog(),
+          onChangeName: (value) => DrawnAssignmentsMessage.ChangedEditName({ value }),
+          onBlurName: DrawnAssignmentsMessage.BlurredEditName(),
+          onChangeEmail: (value) => DrawnAssignmentsMessage.ChangedEditEmail({ value }),
+          onBlurEmail: DrawnAssignmentsMessage.BlurredEditEmail(),
+          onChangeGiftHint: (value) => DrawnAssignmentsMessage.ChangedEditGiftHint({ value }),
+          onBlurGiftHint: DrawnAssignmentsMessage.BlurredEditGiftHint(),
+          onSubmit: DrawnAssignmentsMessage.SubmittedEditParticipant(),
+        }),
+
+        renderRemoveDrawnParticipantDialog(h, {
+          listId: h.props.listId,
+          target: removeTarget,
+          affectedGiver: affectedCollapseGiver,
+          removing: model.removing,
+          error: model.removeError,
+          onClose: DrawnAssignmentsMessage.ClosedRemoveDialog(),
+          onConfirm: DrawnAssignmentsMessage.ConfirmedRemoveParticipant(),
+        }),
+
+        renderMinParticipantsGuidanceDialog(h, {
+          listId: h.props.listId,
+          target: minParticipantsTarget,
+          onClose: DrawnAssignmentsMessage.ClosedMinParticipantsDialog(),
+          onAddFirst: DrawnAssignmentsMessage.ChoseAddFirstFromMinDialog(),
+          onResetToDraft: DrawnAssignmentsMessage.ChoseResetFromMinDialog(),
+        }),
+
+        renderRedrawListDialog(h, {
+          listId: h.props.listId,
+          open: model.redrawDialogOpen,
+          totalCount,
+          revealedCount,
+          submitting: model.redrawing,
+          error: model.redrawError,
+          onOpenChange: (open) => DrawnAssignmentsMessage.SetRedrawDialogOpen({ open }),
+          onConfirm: DrawnAssignmentsMessage.ConfirmedRedrawList(),
+        }),
+
+        renderResetToDraftDialog(h, {
+          listId: h.props.listId,
+          open: model.resetDialogOpen,
+          totalCount,
+          revealedCount,
+          submitting: model.resetting,
+          error: model.resetError,
+          onOpenChange: (open) => DrawnAssignmentsMessage.SetResetDialogOpen({ open }),
+          onConfirm: DrawnAssignmentsMessage.ConfirmedResetList(),
+        }),
       );
   },
 });
@@ -1095,6 +2177,32 @@ function renderDrawnParticipantRow(
                     : Icon(h, Send, { className: "size-3.5" }),
                   options.isResending ? "Resending…" : "Resend Email",
                 ),
+
+              Button(h, {
+                variant: "outline",
+                size: "sm",
+                props: {
+                  disabled: options.anyRowBusy,
+                },
+                onPress: DrawnAssignmentsMessage.RequestedEditParticipant({ participant }),
+              })
+                .attr("aria-label", `Edit ${participant.name}`)
+                .children(Icon(h, Pencil, { className: "size-3.5" }), "Edit"),
+
+              Button(h, {
+                variant: "ghost",
+                size: "sm",
+                className:
+                  "text-destructive hover:bg-destructive-container hover:text-on-destructive-container",
+                props: {
+                  disabled: options.anyRowBusy,
+                },
+                onPress: DrawnAssignmentsMessage.RequestedRemoveParticipant({
+                  participantId: participant.id,
+                }),
+              })
+                .attr("aria-label", `Remove ${participant.name}`)
+                .children(Icon(h, Trash2, { className: "size-3.5" }), "Remove"),
             )
           : undefined,
       ),

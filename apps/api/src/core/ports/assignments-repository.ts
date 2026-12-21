@@ -104,12 +104,103 @@ export interface MarkRevealedResult {
   readonly justRevealed: boolean;
 }
 
+export interface GeneratedTokenPair {
+  readonly tokenHash: string;
+  readonly tokenEncrypted: string;
+}
+
+export interface AffectedGiverInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly wasRevealed: boolean;
+}
+
+export interface SpliceParticipantInput {
+  readonly listId: string;
+  readonly participant: {
+    readonly name: string;
+    readonly email: string;
+    readonly giftHint: string | null;
+  };
+  readonly planSplice: (
+    assignments: readonly AssignmentRecord[],
+    newParticipantId: string,
+  ) => {
+    readonly affectedGiverId: string;
+    readonly newParticipantRecipientId: string;
+    readonly affectedGiverToken: GeneratedTokenPair;
+    readonly newParticipantToken: GeneratedTokenPair;
+  };
+}
+
+export interface SpliceParticipantResult {
+  readonly participant: ParticipantRecord;
+  readonly newAssignment: AssignmentRecord;
+  readonly affectedGiverAssignment: AssignmentRecord;
+  readonly affectedGiver: AffectedGiverInfo;
+  readonly participants: ParticipantRecord[];
+}
+
+export interface CollapseParticipantInput {
+  readonly listId: string;
+  readonly participantId: string;
+  readonly planCollapse: (
+    assignments: readonly AssignmentRecord[],
+    removedParticipantId: string,
+  ) => {
+    readonly affectedGiverId: string;
+    readonly newRecipientId: string;
+    readonly affectedGiverToken: GeneratedTokenPair;
+  };
+}
+
+export interface CollapseParticipantResult {
+  readonly deletedParticipantId: string;
+  readonly affectedGiverAssignment: AssignmentRecord;
+  readonly affectedGiver: AffectedGiverInfo;
+}
+
+export interface UpdateDrawnParticipantInput {
+  readonly listId: string;
+  readonly participantId: string;
+  readonly patch: {
+    readonly name?: string;
+    readonly email?: string;
+    readonly giftHint?: string | null;
+  };
+  readonly generateToken: () => GeneratedTokenPair;
+}
+
+export interface UpdateDrawnParticipantResult {
+  readonly participant: ParticipantRecord;
+  readonly assignment: AssignmentRecord | null;
+  readonly emailRotated: boolean;
+  readonly participants: ParticipantRecord[];
+}
+
+export interface RedrawListInput {
+  readonly listId: string;
+  readonly buildAssignments: (participants: readonly ParticipantRecord[]) => NewAssignmentData[];
+}
+
+export interface ResetListResult {
+  readonly list: SecretSantaListRecord;
+  readonly participants: ParticipantRecord[];
+}
+
 export interface AssignmentsRepositoryPort {
   listByListId: (listId: string) => Promise<AssignmentRecord[]>;
   findByGiver: (listId: string, participantId: string) => Promise<AssignmentRecord | null>;
   findRevealContextByTokenHash: (tokenHash: string) => Promise<RevealContextRecord | null>;
   markRevealedByTokenHash: (tokenHash: string, revealedAt: Date) => Promise<MarkRevealedResult | null>;
   drawList: (input: DrawListInput) => Promise<DrawListResult>;
+  spliceParticipant: (input: SpliceParticipantInput) => Promise<SpliceParticipantResult>;
+  collapseParticipant: (input: CollapseParticipantInput) => Promise<CollapseParticipantResult>;
+  updateParticipantInDrawnList: (
+    input: UpdateDrawnParticipantInput,
+  ) => Promise<UpdateDrawnParticipantResult>;
+  redrawList: (input: RedrawListInput) => Promise<DrawListResult>;
+  resetListToDraft: (listId: string) => Promise<ResetListResult>;
   prepareParticipantResend: (
     input: PrepareParticipantResendInput,
   ) => Promise<PrepareParticipantResendResult>;

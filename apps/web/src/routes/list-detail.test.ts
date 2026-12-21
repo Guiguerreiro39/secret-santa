@@ -468,7 +468,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
               updatedAt: "2026-12-20T00:00:00.000Z",
             };
             roster = [...roster, created];
-            return jsonResponse(created, { status: 201 });
+            return jsonResponse({ ...created, affectedGiver: null }, { status: 201 });
           },
           "PATCH /api/v1/lists/list-alpha/participants/part-1": ({ body }) => {
             const payload = body as { name?: string; email?: string; giftHint?: string | null };
@@ -512,7 +512,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           },
           "DELETE /api/v1/lists/list-alpha/participants/part-2": () => {
             roster = roster.filter((p) => p.id !== "part-2");
-            return emptyResponse(204);
+            return jsonResponse({ deletedParticipantId: "part-2", affectedGiver: null });
           },
         });
 

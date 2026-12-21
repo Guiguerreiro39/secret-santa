@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import { App } from "#app/app";
 import { ApiClient } from "#shared/api/client";
 import { ApiHttpClient } from "#shared/api/http-client";
+import { ListLiveStream } from "#shared/api/list-live";
 import { UnauthorizedHandler } from "#shared/api/unauthorized-handler";
 import { ClientConfig } from "#shared/config/client";
 import { ClipboardService } from "#shared/lib/clipboard";
@@ -44,6 +45,10 @@ const SessionTelemetryLive = SessionTelemetry.live;
 const UnauthorizedHandlerLive = UnauthorizedHandler.live;
 const ApiHttpClientLive = ApiHttpClient.layerBrowser.pipe(Layer.provide(ClientConfigLive));
 const ApiClientLive = ApiClient.layer.pipe(
+  Layer.provide(ApiHttpClientLive),
+  Layer.provide(UnauthorizedHandlerLive),
+);
+const ListLiveStreamLive = ListLiveStream.live.pipe(
   Layer.provide(ApiHttpClientLive),
   Layer.provide(UnauthorizedHandlerLive),
 );
@@ -101,6 +106,7 @@ const BaseBrowserLayer = Layer.mergeAll(
   UnauthorizedHandlerLive,
   ApiHttpClientLive,
   ApiClientLive,
+  ListLiveStreamLive,
   Tier1ObservabilityLive,
 );
 

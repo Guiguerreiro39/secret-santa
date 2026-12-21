@@ -13,9 +13,12 @@ import {
   drawListRoute,
   getListRoute,
   getParticipantRevealLinkRoute,
+  liveListRoute,
   lockListRoute,
+  redrawListRoute,
   resendListEmailsRoute,
   resendParticipantEmailRoute,
+  resetListRoute,
   unlockListRoute,
   updateListRoute,
   updateParticipantRoute,
@@ -31,7 +34,10 @@ export function createListsModule(deps: ListsModuleDeps) {
       .use("/:id/unlock", unlockRateLimiter)
       .use("/:id", listAccess)
       .use("/:id/draw", listAccess)
+      .use("/:id/redraw", listAccess)
+      .use("/:id/reset", listAccess)
       .use("/:id/resend", listAccess)
+      .use("/:id/live", listAccess)
       .use("/:id/participants", listAccess)
       .use("/:id/participants/*", listAccess),
   );
@@ -45,7 +51,10 @@ export function createListsModule(deps: ListsModuleDeps) {
       .openapi(updateListRoute, handlers.updateList)
       .openapi(deleteListRoute, handlers.deleteList)
       .openapi(drawListRoute, handlers.drawList)
+      .openapi(redrawListRoute, handlers.redrawList)
+      .openapi(resetListRoute, handlers.resetList)
       .openapi(resendListEmailsRoute, handlers.resendListEmails)
+      .openapi(liveListRoute, handlers.liveList)
       .openapi(createParticipantRoute, handlers.createParticipant)
       .openapi(updateParticipantRoute, handlers.updateParticipant)
       .openapi(deleteParticipantRoute, handlers.deleteParticipant)

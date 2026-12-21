@@ -186,12 +186,19 @@ describe("participants routes (/api/v1/lists/:id/participants)", () => {
     expect(clearHint.status).toBe(200);
     expect((await clearHint.json() as { giftHint: string | null }).giftHint).toBeNull();
 
-    // DELETE participant returns 204 and removes from list
+    // DELETE participant returns 200 with summary and removes from list
     const deleteRes = await rpc.api.v1.lists[":id"].participants[":participantId"].$delete(
       { param: { id: list.id, participantId: mateus.id } },
       { headers: { Cookie: cookieHeader } },
     );
-    expect(deleteRes.status).toBe(204);
+    expect(deleteRes.status).toBe(200);
+    if (deleteRes.status !== 200) {
+      throw new Error(`Expected 200, got ${deleteRes.status}`);
+    }
+    expect(await deleteRes.json()).toEqual({
+      deletedParticipantId: mateus.id,
+      affectedGiver: null,
+    });
 
     const afterDelete = await ctx.app.request(`/api/v1/lists/${list.id}`, {
       headers: { Cookie: cookieHeader },
@@ -203,7 +210,7 @@ describe("participants routes (/api/v1/lists/:id/participants)", () => {
     expect(listAfterDelete.participants.map(p => p.id)).toEqual(remainingIds);
   });
 
-  it("orders participants deterministically by (createdAt ASC, id ASC) even when timestamps tie, and fails closed on Drawn lists", async () => {
+  it("orders participants deterministically by (createdAt ASC, id ASC) even when timestamps tie", async () => {
     const ctx = await createTestApp();
     cleanups.push(ctx.cleanup);
 
@@ -234,53 +241,6 @@ describe("participants routes (/api/v1/lists/:id/participants)", () => {
       "00000000-0000-4000-8000-000000000002",
       "00000000-0000-4000-8000-000000000003",
     ]);
-
-    // Transition list to 'drawn' directly to verify Draft-only service seam fails closed with 409
-    await ctx.container.client.query(
-      "UPDATE secret_santa_lists SET status = 'drawn' WHERE id = $1",
-      [list.id],
-    );
-
-    const drawnPost = await ctx.app.request(`/api/v1/lists/${list.id}/participants`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Cookie": cookieHeader,
-      },
-      body: JSON.stringify({ name: "Latecomer", email: "late@example.com" }),
-    });
-    expect(drawnPost.status).toBe(409);
-    expect(await drawnPost.json()).toMatchObject({
-      error: { code: "LIST_ALREADY_DRAWN" },
-    });
-
-    const drawnPatch = await ctx.app.request(
-      `/api/v1/lists/${list.id}/participants/00000000-0000-4000-8000-000000000001`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "Cookie": cookieHeader,
-        },
-        body: JSON.stringify({ name: "Mutated" }),
-      },
-    );
-    expect(drawnPatch.status).toBe(409);
-    expect(await drawnPatch.json()).toMatchObject({
-      error: { code: "LIST_ALREADY_DRAWN" },
-    });
-
-    const drawnDelete = await ctx.app.request(
-      `/api/v1/lists/${list.id}/participants/00000000-0000-4000-8000-000000000001`,
-      {
-        method: "DELETE",
-        headers: { Cookie: cookieHeader },
-      },
-    );
-    expect(drawnDelete.status).toBe(409);
-    expect(await drawnDelete.json()).toMatchObject({
-      error: { code: "LIST_ALREADY_DRAWN" },
-    });
   });
 
   it("rejects duplicate normalized emails within the same list (409 DUPLICATE_EMAIL), allows same email in another list, and rejects empty PATCH {} (422)", async () => {

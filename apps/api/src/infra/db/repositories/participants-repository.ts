@@ -27,7 +27,7 @@ function extractConstraintName(err: unknown): string | undefined {
   return undefined;
 }
 
-function mapParticipantDbError(err: unknown): unknown {
+export function mapParticipantDbError(err: unknown): unknown {
   const normalized = normalizeDbError(err);
   if (normalized instanceof ConflictError) {
     const constraint = extractConstraintName(err);

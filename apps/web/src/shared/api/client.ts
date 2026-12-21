@@ -15,6 +15,7 @@ import {
   type CreateListRequestJson,
   type CreateParticipant201,
   type CreateParticipantRequestJson,
+  type DeleteParticipant200,
   type DrawList200,
   type GetHealth200,
   type GetList200,
@@ -25,9 +26,11 @@ import {
   type LockList200,
   make as makeGeneratedClient,
   type OperationConfig,
+  type RedrawList200,
   type ResendListEmails200,
   type ResendListEmailsRequestJson,
   type ResendParticipantEmail200,
+  type ResetList200,
   type SecretSantaApiClient,
   type UnlockList200,
   type UnlockListRequestJson,
@@ -59,6 +62,13 @@ export const ParticipantAssignmentSchema = Schema.Struct({
   revealedAt: Schema.NullOr(Schema.String),
 });
 export type ParticipantAssignment = typeof ParticipantAssignmentSchema.Type;
+
+export const AffectedGiverSummarySchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  wasRevealed: Schema.Boolean,
+});
+export type AffectedGiverSummary = typeof AffectedGiverSummarySchema.Type;
 
 export const ParticipantSchema = Schema.Struct({
   id: Schema.String,
@@ -173,6 +183,14 @@ export interface ApiClientShape {
     id: string,
     options?: { readonly config?: Config },
   ) => Effect.Effect<WithOptionalResponse<DrawList200, Config>, OpError<"drawList">>;
+  readonly redrawList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<RedrawList200, Config>, OpError<"redrawList">>;
+  readonly resetList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<ResetList200, Config>, OpError<"resetList">>;
   readonly resendListEmails: <Config extends OperationConfig | undefined = undefined>(
     id: string,
     options: {
@@ -208,7 +226,10 @@ export interface ApiClientShape {
     id: string,
     participantId: string,
     options?: { readonly config?: Config },
-  ) => Effect.Effect<WithOptionalResponse<void, Config>, OpError<"deleteParticipant">>;
+  ) => Effect.Effect<
+    WithOptionalResponse<DeleteParticipant200, Config>,
+    OpError<"deleteParticipant">
+  >;
   readonly resendParticipantEmail: <Config extends OperationConfig | undefined = undefined>(
     id: string,
     participantId: string,
@@ -282,6 +303,18 @@ function makeApiClient(
       wrapApiEffect(
         raw.drawList(id, options),
         "POST /api/v1/lists/:id/draw",
+        unauthorizedHandler,
+      ) as never,
+    redrawList: (id, options) =>
+      wrapApiEffect(
+        raw.redrawList(id, options),
+        "POST /api/v1/lists/:id/redraw",
+        unauthorizedHandler,
+      ) as never,
+    resetList: (id, options) =>
+      wrapApiEffect(
+        raw.resetList(id, options),
+        "POST /api/v1/lists/:id/reset",
         unauthorizedHandler,
       ) as never,
     resendListEmails: (id, options) =>

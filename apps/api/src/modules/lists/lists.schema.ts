@@ -153,6 +153,21 @@ export const UpdateParticipantBodySchema = z
     { message: "At least one field must be provided to update" },
   );
 
+export const AffectedGiverSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  wasRevealed: z.boolean(),
+});
+
+export const CreateParticipantResponseSchema = ParticipantResponseSchema.extend({
+  affectedGiver: AffectedGiverSummarySchema.nullable(),
+});
+
+export const DeleteParticipantResponseSchema = z.object({
+  deletedParticipantId: z.string(),
+  affectedGiver: AffectedGiverSummarySchema.nullable(),
+});
+
 export const ResendListBodySchema = z.object({
   scope: ResendScopeSchema,
 });
@@ -166,6 +181,9 @@ export const RevealLinkResponseSchema = z.object({
   revealUrl: z.string().url(),
 });
 
+export type AffectedGiverSummary = z.infer<typeof AffectedGiverSummarySchema>;
+export type CreateParticipantResponse = z.infer<typeof CreateParticipantResponseSchema>;
+export type DeleteParticipantResponse = z.infer<typeof DeleteParticipantResponseSchema>;
 export type ParticipantAssignmentSummary = z.infer<typeof ParticipantAssignmentSummarySchema>;
 export type ParticipantResponse = z.infer<typeof ParticipantResponseSchema>;
 export type SecretSantaListResponse = z.infer<typeof SecretSantaListResponseSchema>;
