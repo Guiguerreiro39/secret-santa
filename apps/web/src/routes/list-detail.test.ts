@@ -463,6 +463,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
                 payload.giftHint && payload.giftHint.trim().length > 0
                   ? payload.giftHint.trim()
                   : null,
+              assignment: null,
               createdAt: "2026-12-20T00:00:00.000Z",
               updatedAt: "2026-12-20T00:00:00.000Z",
             };
@@ -705,6 +706,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
               name: "Alpha Aunt",
               email: "aunt@example.com",
               giftHint: "Tea kettle",
+              assignment: null,
               createdAt: "2026-12-20T00:00:00.000Z",
               updatedAt: "2026-12-20T00:00:00.000Z",
             },
@@ -719,6 +721,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
               name: "Bravo Coworker",
               email: "coworker@example.com",
               giftHint: null,
+              assignment: null,
               createdAt: "2026-12-20T00:00:00.000Z",
               updatedAt: "2026-12-20T00:00:00.000Z",
             },
@@ -799,6 +802,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
               name: "Uncle Pedro",
               email: "pedro@example.com",
               giftHint: "Coffee beans",
+              assignment: null,
               createdAt: "2026-12-20T00:00:00.000Z",
               updatedAt: "2026-12-20T00:00:00.000Z",
             },
@@ -892,6 +896,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           name: "Existing Aunt",
           email: "aunt@example.com",
           giftHint: null,
+          assignment: null,
           createdAt: "2026-12-20T00:00:00.000Z",
           updatedAt: "2026-12-20T00:00:00.000Z",
         };
@@ -944,6 +949,7 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           name: "Clara",
           email: "clara@example.com",
           giftHint: null,
+          assignment: null,
           createdAt: "2026-12-20T00:00:00.000Z",
           updatedAt: "2026-12-20T00:00:00.000Z",
         };

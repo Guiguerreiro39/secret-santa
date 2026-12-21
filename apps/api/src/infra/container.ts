@@ -7,9 +7,12 @@ import type { Env } from "@/env";
 import type { AppDatabase, DatabaseClient } from "@/infra/db/client";
 import { createLogger } from "@/core/logger";
 import { CryptoOrganizerAuthAdapter } from "@/infra/auth/organizer-auth";
+import { CryptoRevealTokenAdapter } from "@/infra/auth/reveal-token-crypto";
 import { createDb } from "@/infra/db/client";
+import { DrizzleAssignmentsRepository } from "@/infra/db/repositories/assignments-repository";
 import { DrizzleListsRepository } from "@/infra/db/repositories/lists-repository";
 import { DrizzleParticipantsRepository } from "@/infra/db/repositories/participants-repository";
+import { createEmailAdapter } from "@/infra/email";
 import { createMetricsAdapter } from "@/infra/observability";
 import { BullMQQueueAdapter, MemoryQueueAdapter } from "@/infra/queue";
 import { MemoryPubSubAdapter, RedisPubSubAdapter } from "@/infra/realtime";
@@ -125,8 +128,15 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
     appSecret: env.APP_SECRET,
   });
 
+  const revealTokenCrypto = new CryptoRevealTokenAdapter({
+    appSecret: env.APP_SECRET,
+  });
+
+  const email = createEmailAdapter(env, logger);
+
   const listsRepo = new DrizzleListsRepository(db);
   const participantsRepo = new DrizzleParticipantsRepository(db);
+  const assignmentsRepo = new DrizzleAssignmentsRepository(db);
 
   const markShuttingDown = () => {
     shuttingDown = true;
@@ -154,9 +164,12 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
     rateLimiter,
     queue,
     pubsub,
+    email,
     organizerAuth,
+    revealTokenCrypto,
     listsRepo,
     participantsRepo,
+    assignmentsRepo,
     db,
     client,
     checkDb: ping,
@@ -174,6 +187,7 @@ export function createContainer(env: Env, options?: CreateContainerOptions): Con
       abortShutdown();
       const steps: ContainerCloseStep[] = [
         { name: "queue", close: () => queue.close() },
+        ...(email.close ? [{ name: "email", close: () => email.close!() }] : []),
         { name: "pubsub", close: () => pubsub.close() },
         { name: "rateLimiter", close: () => rateLimiter.close() },
         ...(redisHandle ? [{ name: "redis", close: () => redisHandle.quit() }] : []),

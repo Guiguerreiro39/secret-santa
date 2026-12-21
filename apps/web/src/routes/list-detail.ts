@@ -11,7 +11,20 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Calendar, Check, Copy, Home, Lock, Pencil, RefreshCw, Tag, Trash2, X } from "lucide";
+import {
+  Calendar,
+  Check,
+  Copy,
+  Gift,
+  Home,
+  Lock,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+  Tag,
+  Trash2,
+  X,
+} from "lucide";
 import {
   extractApiFormFailure,
   isMatchingListGuard,
@@ -20,6 +33,11 @@ import {
   ListRequestGuardSchema,
   trimToNull,
 } from "#features/lists/model/list-form";
+import { MIN_PARTICIPANTS_TO_DRAW } from "#features/lists/model/participant-form";
+import {
+  DrawnAssignmentsEvents,
+  DrawnAssignmentsSection,
+} from "#features/lists/ui/drawn-assignments-section";
 import {
   ParticipantRosterEvents,
   ParticipantRosterSection,
@@ -131,11 +149,16 @@ export const ListDetailMessage = UiSchema.TaggedEnum({
   ConfirmedDeleteList: {},
   SucceededDeleteList: { guard: ListRequestGuardSchema },
   FailedDeleteList: { guard: ListRequestGuardSchema, message: Schema.String },
+  SetDrawDialogOpen: { open: Schema.Boolean },
+  ConfirmedDrawList: {},
+  SucceededDrawList: { guard: ListRequestGuardSchema, list: SecretSantaListSchema },
+  FailedDrawList: { guard: ListRequestGuardSchema, message: Schema.String },
   RosterParticipantCreated: { participant: ParticipantSchema },
   RosterParticipantUpdated: { participant: ParticipantSchema },
   RosterParticipantDeleted: { participantId: Schema.String },
   RosterReportedLocked: {},
   RosterReportedMissing: {},
+  DrawnRefreshRequested: {},
 });
 type ListDetailMessage = typeof ListDetailMessage.Type;
 
@@ -425,6 +448,49 @@ class DeleteCurrentList extends Command.Service<DeleteCurrentList>()(
   );
 }
 
+export class DrawSecretSantaList extends Command.Service<DrawSecretSantaList>()(
+  "routes/list-detail/DrawSecretSantaList",
+  {
+    args: { guard: ListRequestGuardSchema },
+    success: ListDetailMessage,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const api = yield* ApiClient;
+      const toaster = yield* Toaster;
+
+      return ({ guard }) =>
+        api.drawList(guard.listId).pipe(
+          Effect.tap((list) =>
+            toaster.add({
+              id: `list-drawn-${list.id}`,
+              title: "Secret Santa draw complete!",
+              description: `Invite emails are on their way to all ${list.participants.length} Participants.`,
+              type: "success",
+            }),
+          ),
+          Effect.map((list) => ListDetailMessage.SucceededDrawList({ guard, list })),
+          Effect.catch((err): Effect.Effect<ListDetailMessage> => {
+            if (err._tag === "UnauthorizedError") {
+              return Effect.succeed(ListDetailMessage.ReportedLocked({ guard }));
+            }
+            if (err._tag === "NotFoundError") {
+              return Effect.succeed(ListDetailMessage.ReportedNotFound({ guard }));
+            }
+            const failure = extractApiFormFailure(err, {
+              fallbackMessage: "Could not complete the Secret Santa draw. Please try again.",
+              rateLimitMessage: "Too many requests right now. Wait a moment and try again.",
+            });
+            return Effect.succeed(
+              ListDetailMessage.FailedDrawList({ guard, message: failure.message }),
+            );
+          }),
+        );
+    }),
+  );
+}
+
 const ListDetailCommandsLayer = Layer.mergeAll(
   ReadClipboardOrigin.layer,
   ClearCreatedQueryParam.layer,
@@ -434,6 +500,7 @@ const ListDetailCommandsLayer = Layer.mergeAll(
   SaveEditList.layer,
   LockCurrentList.layer,
   DeleteCurrentList.layer,
+  DrawSecretSantaList.layer,
 );
 
 function resetUnlockedState(nextSeq: number) {
@@ -452,6 +519,9 @@ function resetUnlockedState(nextSeq: number) {
     deleteDialogOpen: false,
     deleting: false,
     deleteError: Option.none<string>(),
+    drawDialogOpen: false,
+    drawing: false,
+    drawError: Option.none<string>(),
   };
 }
 
@@ -486,6 +556,9 @@ export const ListDetailRoutePageNoDeps = Html.component({
     deleteDialogOpen: Schema.Boolean,
     deleting: Schema.Boolean,
     deleteError: Schema.Option(Schema.String),
+    drawDialogOpen: Schema.Boolean,
+    drawing: Schema.Boolean,
+    drawError: Schema.Option(Schema.String),
   }),
   message: ListDetailMessage,
 }).make({
@@ -735,6 +808,56 @@ export const ListDetailRoutePageNoDeps = Html.component({
         deleting: false,
         deleteError: Option.some(message),
       });
+    },
+    SetDrawDialogOpen: ($, { open }) => {
+      if (!open && $.model.drawing) {
+        return $.model;
+      }
+      return $.evolve({
+        drawDialogOpen: open,
+        drawError: Option.none(),
+      });
+    },
+    ConfirmedDrawList: ($) => {
+      if ($.model.drawing || $.model.list === null || $.model.list.status !== "draft") {
+        return $.model;
+      }
+      const nextSeq = $.model.requestSeq + 1;
+      return $.evolve({
+        drawing: true,
+        requestSeq: nextSeq,
+        drawError: Option.none(),
+      }).run(
+        DrawSecretSantaList.make({
+          guard: { seq: nextSeq, listId: $.model.listId },
+        }),
+      );
+    },
+    SucceededDrawList: ($, { guard, list }) => {
+      if (!isCurrentGuard($.model, guard) || $.model.status !== "unlocked") {
+        return $.model;
+      }
+      return $.evolve({
+        list,
+        drawing: false,
+        drawDialogOpen: false,
+        drawError: Option.none(),
+      });
+    },
+    FailedDrawList: ($, { guard, message }) => {
+      if (!isCurrentGuard($.model, guard)) {
+        return $.model;
+      }
+      return $.evolve({
+        drawing: false,
+        drawError: Option.some(message),
+      });
+    },
+    DrawnRefreshRequested: ($) => {
+      const nextSeq = $.model.requestSeq + 1;
+      return $.evolve({ requestSeq: nextSeq }).run(
+        FetchListDetail.make({ guard: { seq: nextSeq, listId: $.model.listId } }),
+      );
     },
     RosterParticipantCreated: ($, { participant }) => {
       if ($.model.list === null || participant.listId !== $.model.list.id) {
@@ -1190,25 +1313,132 @@ export const ListDetailRoutePageNoDeps = Html.component({
                   : undefined,
               ),
 
-              // Participant Roster Workspace
-              ParticipantRosterSection(h, {
-                key: `participant-roster-${list.id}`,
-                props: {
-                  listId: list.id,
-                  participants: list.participants,
-                },
-                onEmit: (event) =>
-                  ParticipantRosterEvents.match(event, {
-                    Created: ({ participant }) =>
-                      ListDetailMessage.RosterParticipantCreated({ participant }),
-                    Updated: ({ participant }) =>
-                      ListDetailMessage.RosterParticipantUpdated({ participant }),
-                    Deleted: ({ participantId }) =>
-                      ListDetailMessage.RosterParticipantDeleted({ participantId }),
-                    ListLocked: () => ListDetailMessage.RosterReportedLocked(),
-                    ListMissing: () => ListDetailMessage.RosterReportedMissing(),
+              // Draft Draw CTA Bar OR Drawn Assignments Workspace
+              list.status === "draft"
+                ? h.div.class("space-y-8").children(
+                    h.section
+                      .attr("data-testid", "draw-action-bar")
+                      .class(
+                        "rounded-2xl border border-primary/30 bg-surface-container-low p-5 sm:p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
+                      )
+                      .children(
+                        h.div.class("space-y-1 min-w-0").children(
+                          h.div
+                            .class("flex items-center gap-2 text-primary")
+                            .children(
+                              Icon(h, Sparkles, { className: "size-4 shrink-0" }),
+                              h.h2
+                                .class("font-display text-title-md text-foreground")
+                                .children("Ready to Draw Names?"),
+                            ),
+                          h.p
+                            .attr("id", "draw-readiness-hint")
+                            .class("text-body-sm text-on-surface-variant text-pretty")
+                            .children(
+                              list.participants.length >= MIN_PARTICIPANTS_TO_DRAW
+                                ? `All ${list.participants.length} Participants will be matched in a single surprise cycle and emailed their private Reveal Link.`
+                                : `Add ${MIN_PARTICIPANTS_TO_DRAW - list.participants.length} more ${MIN_PARTICIPANTS_TO_DRAW - list.participants.length === 1 ? "Participant" : "Participants"} (minimum ${MIN_PARTICIPANTS_TO_DRAW}) to unlock Draw & Send Emails.`,
+                            ),
+                        ),
+                        AlertDialog(h, {
+                          key: `draw-list-dialog-${list.id}`,
+                          props: { open: model.drawDialogOpen },
+                          onEmit: {
+                            RequestedOpen: () =>
+                              ListDetailMessage.SetDrawDialogOpen({ open: true }),
+                            RequestedClose: () =>
+                              ListDetailMessage.SetDrawDialogOpen({ open: false }),
+                            Settled: () => undefined,
+                          },
+                          view: (dialog) =>
+                            h.div.class("inline-flex shrink-0").children(
+                              Button(h, {
+                                element: dialog.trigger(h.button),
+                                variant: "default",
+                                props: {
+                                  disabled:
+                                    list.participants.length < MIN_PARTICIPANTS_TO_DRAW ||
+                                    model.drawing,
+                                },
+                              })
+                                .attr("aria-describedby", "draw-readiness-hint")
+                                .children(
+                                  Icon(h, Gift, { className: "size-4" }),
+                                  "Draw & Send Emails",
+                                ),
+                              dialog.portal(h.div.class(alertDialogPortalClass()))?.children(
+                                dialog.backdrop(h.div.class(alertDialogBackdropClass())),
+                                dialog.viewport(h.div.class(alertDialogViewportClass())).children(
+                                  dialog.popup(h.div.class(alertDialogPopupClass())).children(
+                                    dialog
+                                      .title(h.h2.class(alertDialogTitleClass()))
+                                      .children("Draw Secret Santa & Send Emails?"),
+                                    dialog
+                                      .description(h.p.class(alertDialogDescriptionClass()))
+                                      .children(
+                                        `We’ll randomly match all ${list.participants.length} Participants in one unbroken gift-giving cycle and email each person their private Reveal Link right away. Pairings stay hidden behind the Spoiler Shield so your own surprise stays safe.`,
+                                      ),
+                                    FormErrorBanner(h, { error: model.drawError }),
+                                    h.div.class(alertDialogFooterClass()).children(
+                                      Button(h, {
+                                        element: dialog.close(h.button),
+                                        variant: "outline",
+                                        props: { disabled: model.drawing },
+                                      }).children("Keep Editing"),
+                                      Button(h, {
+                                        variant: "default",
+                                        props: { disabled: model.drawing },
+                                      })
+                                        .on("click", ListDetailMessage.ConfirmedDrawList())
+                                        .children(
+                                          model.drawing
+                                            ? Spinner(h, { className: "size-4" })
+                                            : Icon(h, Gift, { className: "size-4" }),
+                                          model.drawing
+                                            ? "Drawing & Sending…"
+                                            : "Confirm Draw & Send",
+                                        ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        }),
+                      ),
+                    ParticipantRosterSection(h, {
+                      key: `participant-roster-${list.id}`,
+                      props: {
+                        listId: list.id,
+                        participants: list.participants,
+                      },
+                      onEmit: (event) =>
+                        ParticipantRosterEvents.match(event, {
+                          Created: ({ participant }) =>
+                            ListDetailMessage.RosterParticipantCreated({ participant }),
+                          Updated: ({ participant }) =>
+                            ListDetailMessage.RosterParticipantUpdated({ participant }),
+                          Deleted: ({ participantId }) =>
+                            ListDetailMessage.RosterParticipantDeleted({ participantId }),
+                          ListLocked: () => ListDetailMessage.RosterReportedLocked(),
+                          ListMissing: () => ListDetailMessage.RosterReportedMissing(),
+                        }),
+                    }),
+                  )
+                : DrawnAssignmentsSection(h, {
+                    key: `drawn-assignments-${list.id}`,
+                    props: {
+                      listId: list.id,
+                      participants: list.participants,
+                    },
+                    onEmit: (event) =>
+                      DrawnAssignmentsEvents.match(event, {
+                        ParticipantUpdated: ({ participant }) =>
+                          ListDetailMessage.RosterParticipantUpdated({ participant }),
+                        RefreshRequested: () => ListDetailMessage.DrawnRefreshRequested(),
+                        ListLocked: () => ListDetailMessage.RosterReportedLocked(),
+                        ListMissing: () => ListDetailMessage.RosterReportedMissing(),
+                      }),
                   }),
-              }),
             ),
           );
         }

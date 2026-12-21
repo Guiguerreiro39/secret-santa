@@ -23,6 +23,7 @@ export interface UpdateParticipantInput {
 
 export interface ParticipantsRepositoryPort {
   listByListId: (listId: string) => Promise<ParticipantRecord[]>;
+  findById: (listId: string, participantId: string) => Promise<ParticipantRecord | null>;
   create: (input: CreateParticipantInput) => Promise<ParticipantRecord>;
   update: (
     listId: string,

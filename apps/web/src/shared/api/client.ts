@@ -15,13 +15,18 @@ import {
   type CreateListRequestJson,
   type CreateParticipant201,
   type CreateParticipantRequestJson,
+  type DrawList200,
   type GetHealth200,
   type GetList200,
+  type GetParticipantRevealLink200,
   type GetReady200,
   type GetRoot200,
   type LockList200,
   make as makeGeneratedClient,
   type OperationConfig,
+  type ResendListEmails200,
+  type ResendListEmailsRequestJson,
+  type ResendParticipantEmail200,
   type SecretSantaApiClient,
   type UnlockList200,
   type UnlockListRequestJson,
@@ -37,12 +42,29 @@ import { UnauthorizedHandler, type UnauthorizedHandlerShape } from "./unauthoriz
 export const SecretSantaListStatusSchema = Schema.Literals(["draft", "drawn"]);
 export type SecretSantaListStatus = typeof SecretSantaListStatusSchema.Type;
 
+export const AssignmentEmailStatusSchema = Schema.Literals(["pending", "sent", "failed"]);
+export type AssignmentEmailStatus = typeof AssignmentEmailStatusSchema.Type;
+
+export const ResendScopeSchema = Schema.Literals(["all", "unopened"]);
+export type ResendScope = typeof ResendScopeSchema.Type;
+
+export const ParticipantAssignmentSchema = Schema.Struct({
+  recipientId: Schema.String,
+  recipientName: Schema.String,
+  emailStatus: AssignmentEmailStatusSchema,
+  lastEmailSentAt: Schema.NullOr(Schema.String),
+  lastEmailError: Schema.NullOr(Schema.String),
+  revealedAt: Schema.NullOr(Schema.String),
+});
+export type ParticipantAssignment = typeof ParticipantAssignmentSchema.Type;
+
 export const ParticipantSchema = Schema.Struct({
   id: Schema.String,
   listId: Schema.String,
   name: Schema.String,
   email: Schema.String,
   giftHint: Schema.NullOr(Schema.String),
+  assignment: Schema.NullOr(ParticipantAssignmentSchema),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });
@@ -60,6 +82,17 @@ export const SecretSantaListSchema = Schema.Struct({
   updatedAt: Schema.String,
 });
 export type SecretSantaList = typeof SecretSantaListSchema.Type;
+
+export const ResendListResponseSchema = Schema.Struct({
+  queuedCount: Schema.Number,
+  skippedCooldownCount: Schema.Number,
+});
+export type ResendListResponse = typeof ResendListResponseSchema.Type;
+
+export const RevealLinkResponseSchema = Schema.Struct({
+  revealUrl: Schema.String,
+});
+export type RevealLinkResponse = typeof RevealLinkResponseSchema.Type;
 
 type RawClient = SecretSantaApiClient;
 
@@ -132,6 +165,20 @@ export interface ApiClientShape {
     id: string,
     options?: { readonly config?: Config },
   ) => Effect.Effect<WithOptionalResponse<void, Config>, OpError<"deleteList">>;
+  readonly drawList: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<WithOptionalResponse<DrawList200, Config>, OpError<"drawList">>;
+  readonly resendListEmails: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    options: {
+      readonly payload: typeof ResendListEmailsRequestJson.Encoded;
+      readonly config?: Config;
+    },
+  ) => Effect.Effect<
+    WithOptionalResponse<ResendListEmails200, Config>,
+    OpError<"resendListEmails">
+  >;
   readonly createParticipant: <Config extends OperationConfig | undefined = undefined>(
     id: string,
     options: {
@@ -158,6 +205,22 @@ export interface ApiClientShape {
     participantId: string,
     options?: { readonly config?: Config },
   ) => Effect.Effect<WithOptionalResponse<void, Config>, OpError<"deleteParticipant">>;
+  readonly resendParticipantEmail: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    participantId: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<
+    WithOptionalResponse<ResendParticipantEmail200, Config>,
+    OpError<"resendParticipantEmail">
+  >;
+  readonly getParticipantRevealLink: <Config extends OperationConfig | undefined = undefined>(
+    id: string,
+    participantId: string,
+    options?: { readonly config?: Config },
+  ) => Effect.Effect<
+    WithOptionalResponse<GetParticipantRevealLink200, Config>,
+    OpError<"getParticipantRevealLink">
+  >;
 }
 
 function makeApiClient(
@@ -203,6 +266,18 @@ function makeApiClient(
         "DELETE /api/v1/lists/:id",
         unauthorizedHandler,
       ) as never,
+    drawList: (id, options) =>
+      wrapApiEffect(
+        raw.drawList(id, options),
+        "POST /api/v1/lists/:id/draw",
+        unauthorizedHandler,
+      ) as never,
+    resendListEmails: (id, options) =>
+      wrapApiEffect(
+        raw.resendListEmails(id, options),
+        "POST /api/v1/lists/:id/resend",
+        unauthorizedHandler,
+      ) as never,
     createParticipant: (id, options) =>
       wrapApiEffect(
         raw.createParticipant(id, options),
@@ -219,6 +294,18 @@ function makeApiClient(
       wrapApiEffect(
         raw.deleteParticipant(id, participantId, options),
         "DELETE /api/v1/lists/:id/participants/:participantId",
+        unauthorizedHandler,
+      ) as never,
+    resendParticipantEmail: (id, participantId, options) =>
+      wrapApiEffect(
+        raw.resendParticipantEmail(id, participantId, options),
+        "POST /api/v1/lists/:id/participants/:participantId/resend",
+        unauthorizedHandler,
+      ) as never,
+    getParticipantRevealLink: (id, participantId, options) =>
+      wrapApiEffect(
+        raw.getParticipantRevealLink(id, participantId, options),
+        "GET /api/v1/lists/:id/participants/:participantId/reveal-link",
         unauthorizedHandler,
       ) as never,
   };

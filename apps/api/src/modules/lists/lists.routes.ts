@@ -9,6 +9,9 @@ import {
   LockListResponseSchema,
   ParticipantIdParamSchema,
   ParticipantResponseSchema,
+  ResendListBodySchema,
+  ResendListResponseSchema,
+  RevealLinkResponseSchema,
   SecretSantaListResponseSchema,
   UnlockListBodySchema,
   UpdateListBodySchema,
@@ -168,6 +171,60 @@ export const deleteListRoute = createRoute({
   },
 });
 
+export const drawListRoute = createRoute({
+  operationId: "drawList",
+  method: "post",
+  path: "/{id}/draw",
+  tags: ["Lists"],
+  summary: "Run the Secret Santa draw and enqueue initial invite emails",
+  security: AUTH_SECURITY,
+  request: {
+    params: ListIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Secret Santa draw completed and invite emails enqueued",
+      content: {
+        "application/json": {
+          schema: SecretSantaListResponseSchema,
+        },
+      },
+    },
+    ...createErrorResponses(401, 404, 409, 422, 429),
+  },
+});
+
+export const resendListEmailsRoute = createRoute({
+  operationId: "resendListEmails",
+  method: "post",
+  path: "/{id}/resend",
+  tags: ["Lists"],
+  summary: "Resend reveal invite emails to all or unopened Participants",
+  security: AUTH_SECURITY,
+  request: {
+    params: ListIdParamSchema,
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: ResendListBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Eligible invite emails queued for redelivery",
+      content: {
+        "application/json": {
+          schema: ResendListResponseSchema,
+        },
+      },
+    },
+    ...createErrorResponses(400, 401, 404, 409, 422, 429),
+  },
+});
+
 export const createParticipantRoute = createRoute({
   operationId: "createParticipant",
   method: "post",
@@ -243,6 +300,52 @@ export const deleteParticipantRoute = createRoute({
   responses: {
     204: {
       description: "Participant removed from the Secret Santa List",
+    },
+    ...createErrorResponses(401, 404, 409, 422, 429),
+  },
+});
+
+export const resendParticipantEmailRoute = createRoute({
+  operationId: "resendParticipantEmail",
+  method: "post",
+  path: "/{id}/participants/{participantId}/resend",
+  tags: ["Participants"],
+  summary: "Resend a Participant's current Reveal Link email",
+  security: AUTH_SECURITY,
+  request: {
+    params: ParticipantIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Participant reveal invite email queued for redelivery",
+      content: {
+        "application/json": {
+          schema: ParticipantResponseSchema,
+        },
+      },
+    },
+    ...createErrorResponses(401, 404, 409, 422, 429),
+  },
+});
+
+export const getParticipantRevealLinkRoute = createRoute({
+  operationId: "getParticipantRevealLink",
+  method: "get",
+  path: "/{id}/participants/{participantId}/reveal-link",
+  tags: ["Participants"],
+  summary: "Get a Participant's private Reveal Link URL (Organizer only)",
+  security: AUTH_SECURITY,
+  request: {
+    params: ParticipantIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Current Reveal Link URL for the Participant",
+      content: {
+        "application/json": {
+          schema: RevealLinkResponseSchema,
+        },
+      },
     },
     ...createErrorResponses(401, 404, 409, 422, 429),
   },

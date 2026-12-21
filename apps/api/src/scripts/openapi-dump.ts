@@ -1,4 +1,6 @@
+import type { AssignmentsRepositoryPort } from "@/core/ports/assignments-repository";
 import type { CachePort, ScopedCache } from "@/core/ports/cache";
+import type { EmailPort } from "@/core/ports/email";
 import type { ListsRepositoryPort } from "@/core/ports/lists-repository";
 import type { MetricsPort } from "@/core/ports/metrics";
 import type { OrganizerAuthPort } from "@/core/ports/organizer-auth";
@@ -6,6 +8,7 @@ import type { ParticipantsRepositoryPort } from "@/core/ports/participants-repos
 import type { PubSubPort } from "@/core/ports/pubsub";
 import type { QueuePort } from "@/core/ports/queue";
 import type { RateLimiterPort } from "@/core/ports/rate-limit";
+import type { RevealTokenCryptoPort } from "@/core/ports/reveal-token-crypto";
 import type { PlatformDeps } from "@/core/types";
 
 import { createApp } from "@/app";
@@ -124,9 +127,36 @@ function createInertListsRepo(): ListsRepositoryPort {
 function createInertParticipantsRepo(): ParticipantsRepositoryPort {
   return {
     listByListId: async () => unsupportedStub("participantsRepo.listByListId"),
+    findById: async () => unsupportedStub("participantsRepo.findById"),
     create: async () => unsupportedStub("participantsRepo.create"),
     update: async () => unsupportedStub("participantsRepo.update"),
     delete: async () => unsupportedStub("participantsRepo.delete"),
+  };
+}
+
+function createInertAssignmentsRepo(): AssignmentsRepositoryPort {
+  return {
+    listByListId: async () => unsupportedStub("assignmentsRepo.listByListId"),
+    findByGiver: async () => unsupportedStub("assignmentsRepo.findByGiver"),
+    drawList: async () => unsupportedStub("assignmentsRepo.drawList"),
+    prepareParticipantResend: async () => unsupportedStub("assignmentsRepo.prepareParticipantResend"),
+    prepareBulkResend: async () => unsupportedStub("assignmentsRepo.prepareBulkResend"),
+    completeDeliveryOptimistic: async () => unsupportedStub("assignmentsRepo.completeDeliveryOptimistic"),
+  };
+}
+
+function createInertEmail(): EmailPort {
+  return {
+    send: async () => unsupportedStub("email.send"),
+  };
+}
+
+function createInertRevealTokenCrypto(): RevealTokenCryptoPort {
+  return {
+    generateToken: () => unsupportedStub("revealTokenCrypto.generateToken"),
+    hashToken: () => unsupportedStub("revealTokenCrypto.hashToken"),
+    encryptToken: () => unsupportedStub("revealTokenCrypto.encryptToken"),
+    decryptToken: () => unsupportedStub("revealTokenCrypto.decryptToken"),
   };
 }
 
@@ -144,9 +174,12 @@ function createStubPlatformDeps(): PlatformDeps {
     rateLimiter: createInertRateLimiter(),
     queue: createInertQueue(),
     pubsub: createInertPubSub(),
+    email: createInertEmail(),
     organizerAuth: createInertOrganizerAuth(),
+    revealTokenCrypto: createInertRevealTokenCrypto(),
     listsRepo: createInertListsRepo(),
     participantsRepo: createInertParticipantsRepo(),
+    assignmentsRepo: createInertAssignmentsRepo(),
     checkDb: async () => unsupportedStub("checkDb"),
   };
 }

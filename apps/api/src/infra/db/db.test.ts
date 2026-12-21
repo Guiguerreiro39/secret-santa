@@ -41,13 +41,25 @@ describe("database kernel", () => {
       `SELECT table_name
        FROM information_schema.tables
        WHERE table_schema = 'public'
-         AND table_name IN ('secret_santa_lists', 'participants')
+         AND table_name IN ('secret_santa_lists', 'participants', 'assignments')
        ORDER BY table_name`,
     );
     expect(domainTables.rows.map(row => row.table_name)).toEqual([
+      "assignments",
       "participants",
       "secret_santa_lists",
     ]);
+
+    const assignmentIndexes = await client.query<{ indexname: string; indexdef: string }>(
+      `SELECT indexname, indexdef
+       FROM pg_indexes
+       WHERE schemaname = 'public' AND tablename = 'assignments'`,
+    );
+    expect(
+      assignmentIndexes.rows.some(
+        row => row.indexdef.includes("UNIQUE INDEX") && row.indexdef.includes("(reveal_token_hash)"),
+      ),
+    ).toBe(true);
 
     const participantIndexes = await client.query<{ indexname: string; indexdef: string }>(
       `SELECT indexname, indexdef

@@ -15,11 +15,22 @@ import {
 import { createMetricsEndpointHandler } from "@/core/observability/metrics";
 import { loadEnv } from "@/env";
 import { createContainer } from "@/infra/container";
+import { registerSendRevealInviteJob } from "@/modules/lists/send-reveal-invite.job";
 
-export type ModuleJobsContainer = Pick<Container, "queue">;
+export type ModuleJobsContainer = Pick<
+  Container,
+  | "env"
+  | "queue"
+  | "email"
+  | "pubsub"
+  | "listsRepo"
+  | "participantsRepo"
+  | "assignmentsRepo"
+  | "revealTokenCrypto"
+>;
 
-export function registerModuleJobs(_container: ModuleJobsContainer): void {
-  // Feature modules register typed background job handlers here (e.g., emails.sendRevealInvite).
+export function registerModuleJobs(container: ModuleJobsContainer): void {
+  registerSendRevealInviteJob(container);
 }
 
 export async function registerModuleSchedules(_container: Pick<Container, "queue">): Promise<void> {

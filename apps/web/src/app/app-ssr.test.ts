@@ -135,6 +135,7 @@ describe("App SSR & hydration invariants", () => {
                       name: "Clara Guerreiro",
                       email: "clara@example.com",
                       giftHint: "Cozy mittens",
+                      assignment: null,
                       createdAt: "2026-12-20T00:00:00.000Z",
                       updatedAt: "2026-12-20T00:00:00.000Z",
                     },

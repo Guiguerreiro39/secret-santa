@@ -52,6 +52,16 @@ export class DrizzleParticipantsRepository implements ParticipantsRepositoryPort
       .orderBy(asc(participants.createdAt), asc(participants.id));
   }
 
+  async findById(listId: string, participantId: string): Promise<ParticipantRecord | null> {
+    const [row] = await this.db
+      .select()
+      .from(participants)
+      .where(and(eq(participants.listId, listId), eq(participants.id, participantId)))
+      .limit(1);
+
+    return row ?? null;
+  }
+
   async create(input: CreateParticipantInput): Promise<ParticipantRecord> {
     try {
       const [created] = await this.db

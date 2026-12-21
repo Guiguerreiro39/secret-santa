@@ -14,6 +14,8 @@ import { AUTH_SECURITY } from "@/core/openapi";
 import { createApiRateLimiter } from "@/core/rate-limit";
 import { parseEnv } from "@/env";
 import { CryptoOrganizerAuthAdapter } from "@/infra/auth/organizer-auth";
+import { CryptoRevealTokenAdapter } from "@/infra/auth/reveal-token-crypto";
+import { MemoryEmailAdapter } from "@/infra/email";
 import { NoopMetricsAdapter, PromMetricsAdapter } from "@/infra/observability";
 import { BullMQQueueAdapter, MemoryQueueAdapter } from "@/infra/queue";
 import {
@@ -128,7 +130,9 @@ describe("createApp global middleware stack", () => {
       rateLimiter: new MemoryRateLimiterAdapter(),
       queue: new MemoryQueueAdapter({ logger: createLogger(env) }),
       pubsub: new MemoryPubSubAdapter(),
+      email: new MemoryEmailAdapter({ from: env.SMTP_FROM }),
       organizerAuth: new CryptoOrganizerAuthAdapter({ appSecret: env.APP_SECRET }),
+      revealTokenCrypto: new CryptoRevealTokenAdapter({ appSecret: env.APP_SECRET }),
       listsRepo: {
         create: async () => { throw new Error("unused"); },
         findById: async () => null,
@@ -137,9 +141,18 @@ describe("createApp global middleware stack", () => {
       },
       participantsRepo: {
         listByListId: async () => [],
+        findById: async () => null,
         create: async () => { throw new Error("unused"); },
         update: async () => null,
         delete: async () => false,
+      },
+      assignmentsRepo: {
+        listByListId: async () => [],
+        findByGiver: async () => null,
+        drawList: async () => { throw new Error("unused"); },
+        prepareParticipantResend: async () => { throw new Error("unused"); },
+        prepareBulkResend: async () => { throw new Error("unused"); },
+        completeDeliveryOptimistic: async () => false,
       },
       checkDb: () => new Promise(() => {}),
       isShuttingDown: () => false,
@@ -221,7 +234,9 @@ describe("createApp global middleware stack", () => {
       rateLimiter: new MemoryRateLimiterAdapter(),
       queue: new MemoryQueueAdapter({ logger: createLogger(env) }),
       pubsub: new MemoryPubSubAdapter(),
+      email: new MemoryEmailAdapter({ from: env.SMTP_FROM }),
       organizerAuth: new CryptoOrganizerAuthAdapter({ appSecret: env.APP_SECRET }),
+      revealTokenCrypto: new CryptoRevealTokenAdapter({ appSecret: env.APP_SECRET }),
       listsRepo: {
         create: async () => { throw new Error("unused"); },
         findById: async () => null,
@@ -230,9 +245,18 @@ describe("createApp global middleware stack", () => {
       },
       participantsRepo: {
         listByListId: async () => [],
+        findById: async () => null,
         create: async () => { throw new Error("unused"); },
         update: async () => null,
         delete: async () => false,
+      },
+      assignmentsRepo: {
+        listByListId: async () => [],
+        findByGiver: async () => null,
+        drawList: async () => { throw new Error("unused"); },
+        prepareParticipantResend: async () => { throw new Error("unused"); },
+        prepareBulkResend: async () => { throw new Error("unused"); },
+        completeDeliveryOptimistic: async () => false,
       },
       checkDb: async () => {},
       isShuttingDown: () => false,

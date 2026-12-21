@@ -21,6 +21,17 @@ export const ParticipantIdParamSchema = ListIdParamSchema.extend({
 });
 
 export const SecretSantaListStatusSchema = z.enum(["draft", "drawn"]);
+export const AssignmentEmailStatusSchema = z.enum(["pending", "sent", "failed"]);
+export const ResendScopeSchema = z.enum(["all", "unopened"]);
+
+export const ParticipantAssignmentSummarySchema = z.object({
+  recipientId: z.string(),
+  recipientName: z.string(),
+  emailStatus: AssignmentEmailStatusSchema,
+  lastEmailSentAt: z.iso.datetime().nullable(),
+  lastEmailError: z.string().nullable(),
+  revealedAt: z.iso.datetime().nullable(),
+});
 
 export const ParticipantResponseSchema = z.object({
   id: z.string(),
@@ -28,6 +39,7 @@ export const ParticipantResponseSchema = z.object({
   name: z.string(),
   email: z.string(),
   giftHint: z.string().nullable(),
+  assignment: ParticipantAssignmentSummarySchema.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -141,5 +153,21 @@ export const UpdateParticipantBodySchema = z
     { message: "At least one field must be provided to update" },
   );
 
+export const ResendListBodySchema = z.object({
+  scope: ResendScopeSchema,
+});
+
+export const ResendListResponseSchema = z.object({
+  queuedCount: z.number().int().min(0),
+  skippedCooldownCount: z.number().int().min(0),
+});
+
+export const RevealLinkResponseSchema = z.object({
+  revealUrl: z.string().url(),
+});
+
+export type ParticipantAssignmentSummary = z.infer<typeof ParticipantAssignmentSummarySchema>;
 export type ParticipantResponse = z.infer<typeof ParticipantResponseSchema>;
 export type SecretSantaListResponse = z.infer<typeof SecretSantaListResponseSchema>;
+export type ResendListResponse = z.infer<typeof ResendListResponseSchema>;
+export type RevealLinkResponse = z.infer<typeof RevealLinkResponseSchema>;

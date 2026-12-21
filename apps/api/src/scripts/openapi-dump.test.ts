@@ -14,10 +14,14 @@ const EXPECTED_ROUTE_METHODS: Record<string, string[]> = {
   "/ready": ["get"],
   "/api/v1/lists": ["post"],
   "/api/v1/lists/{id}": ["get", "patch", "delete"],
+  "/api/v1/lists/{id}/draw": ["post"],
+  "/api/v1/lists/{id}/resend": ["post"],
   "/api/v1/lists/{id}/unlock": ["post"],
   "/api/v1/lists/{id}/lock": ["post"],
   "/api/v1/lists/{id}/participants": ["post"],
   "/api/v1/lists/{id}/participants/{participantId}": ["patch", "delete"],
+  "/api/v1/lists/{id}/participants/{participantId}/resend": ["post"],
+  "/api/v1/lists/{id}/participants/{participantId}/reveal-link": ["get"],
 };
 
 describe("openapi Contract Dump", () => {

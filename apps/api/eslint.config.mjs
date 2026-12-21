@@ -33,7 +33,7 @@ export default antfu({
           message: "Layer boundary violation: core and modules must depend on core ports, never infra adapters.",
         },
         {
-          group: ["ioredis", "bullmq", "hono-rate-limiter", "pg", "drizzle-orm", "drizzle-orm/*"],
+          group: ["ioredis", "bullmq", "hono-rate-limiter", "pg", "drizzle-orm", "drizzle-orm/*", "nodemailer"],
           message: "Layer boundary violation: keep concrete infra drivers inside src/infra/.",
         },
       ],
@@ -50,7 +50,7 @@ export default antfu({
           message: "Layer boundary violation: src/core must not depend on src/infra or src/modules.",
         },
         {
-          group: ["ioredis", "bullmq", "hono-rate-limiter", "pg", "drizzle-orm", "drizzle-orm/*"],
+          group: ["ioredis", "bullmq", "hono-rate-limiter", "pg", "drizzle-orm", "drizzle-orm/*", "nodemailer"],
           message: "Layer boundary violation: keep concrete infra drivers inside src/infra/.",
         },
       ],
