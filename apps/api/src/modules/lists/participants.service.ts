@@ -38,17 +38,17 @@ export function normalizeOptionalText(
 function assertDraftList(list: SecretSantaListRecord): void {
   if (list.status !== "draft") {
     throw new ConflictError(
-      "Participant roster changes on a Drawn Secret Santa List are not supported yet.",
+      "Draft participant CRUD requires a Draft Secret Santa List.",
       { code: "LIST_ALREADY_DRAWN" },
     );
   }
 }
 
 /**
- * Domain service seam for participant mutations on a Secret Santa List.
- * Draft CRUD fails closed when `list.status !== "draft"`; T6 (Cycle Splice,
- * Cycle Collapse, drawn email edit) replaces the non-draft branch cleanly
- * without changing route or handler contracts.
+ * Domain service seam for Draft-state participant CRUD on a Secret Santa List.
+ * Fails closed when `list.status !== "draft"`; Drawn-state mutations (Cycle
+ * Splice, Cycle Collapse, email rotation) execute atomically via
+ * `AssignmentsRepositoryPort`.
  */
 export function createParticipantsService(participantsRepo: ParticipantsRepositoryPort) {
   return {

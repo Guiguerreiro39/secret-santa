@@ -6,6 +6,10 @@
   },
   "components": {
     "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      },
       "cookieAuth": {
         "type": "apiKey",
         "in": "cookie",
@@ -1038,6 +1042,9 @@
         "summary": "Get an unlocked Secret Santa List",
         "security": [
           {
+            "bearerAuth": []
+          },
+          {
             "cookieAuth": []
           }
         ],
@@ -1360,6 +1367,9 @@
         ],
         "summary": "Update Secret Santa List details",
         "security": [
+          {
+            "bearerAuth": []
+          },
           {
             "cookieAuth": []
           }
@@ -1757,6 +1767,9 @@
         "summary": "Permanently delete a Secret Santa List",
         "security": [
           {
+            "bearerAuth": []
+          },
+          {
             "cookieAuth": []
           }
         ],
@@ -1928,6 +1941,9 @@
         ],
         "summary": "Run the Secret Santa draw and enqueue initial invite emails",
         "security": [
+          {
+            "bearerAuth": []
+          },
           {
             "cookieAuth": []
           }
@@ -2289,6 +2305,9 @@
         "summary": "Redraw all Secret Santa Assignments with a fresh cycle and updated emails",
         "security": [
           {
+            "bearerAuth": []
+          },
+          {
             "cookieAuth": []
           }
         ],
@@ -2648,6 +2667,9 @@
         ],
         "summary": "Reset a Drawn Secret Santa List back to Draft and revoke all Reveal Links",
         "security": [
+          {
+            "bearerAuth": []
+          },
           {
             "cookieAuth": []
           }
@@ -3009,6 +3031,9 @@
         "summary": "Resend reveal invite emails to all or unopened Participants",
         "security": [
           {
+            "bearerAuth": []
+          },
+          {
             "cookieAuth": []
           }
         ],
@@ -3294,6 +3319,9 @@
         "summary": "Subscribe to live Secret Santa List status updates via SSE",
         "security": [
           {
+            "bearerAuth": []
+          },
+          {
             "cookieAuth": []
           }
         ],
@@ -3507,6 +3535,9 @@
         ],
         "summary": "Add a Participant to a Secret Santa List",
         "security": [
+          {
+            "bearerAuth": []
+          },
           {
             "cookieAuth": []
           }
@@ -3902,6 +3933,9 @@
         "summary": "Update a Participant on a Secret Santa List",
         "security": [
           {
+            "bearerAuth": []
+          },
+          {
             "cookieAuth": []
           }
         ],
@@ -4278,6 +4312,9 @@
         "summary": "Remove a Participant from a Secret Santa List",
         "security": [
           {
+            "bearerAuth": []
+          },
+          {
             "cookieAuth": []
           }
         ],
@@ -4533,6 +4570,9 @@
         ],
         "summary": "Resend a Participant's current Reveal Link email",
         "security": [
+          {
+            "bearerAuth": []
+          },
           {
             "cookieAuth": []
           }
@@ -4846,6 +4886,9 @@
         ],
         "summary": "Get a Participant's private Reveal Link URL (Organizer only)",
         "security": [
+          {
+            "bearerAuth": []
+          },
           {
             "cookieAuth": []
           }

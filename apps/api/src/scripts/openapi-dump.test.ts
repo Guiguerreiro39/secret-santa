@@ -39,6 +39,7 @@ describe("openapi Contract Dump", () => {
       version: "1.0.0",
     });
     expect(dumped.components?.securitySchemes).toEqual({
+      bearerAuth: { type: "http", scheme: "bearer" },
       cookieAuth: { type: "apiKey", in: "cookie", name: "secret_santa_session" },
     });
 
@@ -104,7 +105,7 @@ describe("openapi Contract Dump", () => {
     expect(parsed.openapi).toBe("3.1.0");
     expect(parsed.info.title).toBe("Secret Santa API");
     expect(parsed.components?.securitySchemes).toHaveProperty("cookieAuth");
-    expect(parsed.components?.securitySchemes).not.toHaveProperty("bearerAuth");
+    expect(parsed.components?.securitySchemes).toHaveProperty("bearerAuth");
     expect(Object.keys(parsed.paths).sort()).toEqual(Object.keys(EXPECTED_ROUTE_METHODS).sort());
     expect(result.stdout).toBe(`${JSON.stringify(parsed, null, 2)}\n`);
   });

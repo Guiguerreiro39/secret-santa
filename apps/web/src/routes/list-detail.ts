@@ -196,6 +196,8 @@ export const ListDetailMessage = UiSchema.TaggedEnum({
   RosterReportedLocked: {},
   RosterReportedMissing: {},
   DrawnRefreshRequested: {},
+  DrawnRedrawStarted: {},
+  DrawnRedrawFailed: {},
   DrawnListReplaced: { list: SecretSantaListSchema },
   CompletedRefreshList: { guard: ListRequestGuardSchema, list: SecretSantaListSchema },
   ReportedRefreshLocked: { guard: ListRequestGuardSchema },
@@ -275,6 +277,32 @@ function isCurrentGuard(
   guard: ListRequestGuard,
 ): boolean {
   return isMatchingListGuard(model.requestSeq, model.listId, guard);
+}
+
+function hasAssignmentRecipientsChanged(
+  prev: SecretSantaList | null,
+  next: SecretSantaList,
+): boolean {
+  if (prev === null || prev.status !== "drawn" || next.status !== "drawn") {
+    return false;
+  }
+  const prevRecipients = new Map<string, string>();
+  for (const participant of prev.participants) {
+    if (participant.assignment !== null) {
+      prevRecipients.set(participant.id, participant.assignment.recipientId);
+    }
+  }
+  for (const participant of next.participants) {
+    const prior = prevRecipients.get(participant.id);
+    if (
+      prior !== undefined &&
+      participant.assignment !== null &&
+      participant.assignment.recipientId !== prior
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export class ReadClipboardOrigin extends Command.Service<ReadClipboardOrigin>()(
@@ -572,10 +600,10 @@ export class DrawSecretSantaList extends Command.Service<DrawSecretSantaList>()(
           Effect.map((list) => ListDetailMessage.SucceededDrawList({ guard, list })),
           Effect.catch((err): Effect.Effect<ListDetailMessage> => {
             if (err._tag === "UnauthorizedError") {
-              return Effect.succeed(ListDetailMessage.ReportedRefreshLocked({ guard }));
+              return Effect.succeed(ListDetailMessage.ReportedLocked({ guard }));
             }
             if (err._tag === "NotFoundError") {
-              return Effect.succeed(ListDetailMessage.ReportedRefreshMissing({ guard }));
+              return Effect.succeed(ListDetailMessage.ReportedNotFound({ guard }));
             }
             const failure = extractApiFormFailure(err, {
               fallbackMessage: "Could not complete the Secret Santa draw. Please try again.",
@@ -606,10 +634,10 @@ export class RefreshListSnapshot extends Command.Service<RefreshListSnapshot>()(
           Effect.map((list) => ListDetailMessage.CompletedRefreshList({ guard, list })),
           Effect.catch((err): Effect.Effect<ListDetailMessage> => {
             if (err._tag === "UnauthorizedError") {
-              return Effect.succeed(ListDetailMessage.ReportedRefreshLocked({ guard }));
+              return Effect.succeed(ListDetailMessage.ReportedLocked({ guard }));
             }
             if (err._tag === "NotFoundError") {
-              return Effect.succeed(ListDetailMessage.ReportedRefreshMissing({ guard }));
+              return Effect.succeed(ListDetailMessage.ReportedNotFound({ guard }));
             }
             return Effect.succeed(ListDetailMessage.IgnoredRefreshFailure({ guard }));
           }),
@@ -654,6 +682,7 @@ function resetUnlockedState(nextSeq: number) {
     focusDrawnHeading: false,
     resetFeedback: Option.none<string>(),
     drawEpoch: 1,
+    pendingSelfRedrawSse: 0,
     liveStatus: "idle" as const,
   };
 }
@@ -696,6 +725,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
     focusDrawnHeading: Schema.Boolean,
     resetFeedback: Schema.Option(Schema.String),
     drawEpoch: Schema.Number,
+    pendingSelfRedrawSse: Schema.Number,
     liveStatus: LiveConnectionStatusSchema,
   }),
   message: ListDetailMessage,
@@ -1002,6 +1032,11 @@ export const ListDetailRoutePageNoDeps = Html.component({
         RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId: $.model.listId } }),
       );
     },
+    DrawnRedrawStarted: ($) => $.evolve({ pendingSelfRedrawSse: $.model.pendingSelfRedrawSse + 1 }),
+    DrawnRedrawFailed: ($) =>
+      $.evolve({
+        pendingSelfRedrawSse: Math.max(0, $.model.pendingSelfRedrawSse - 1),
+      }),
     DrawnListReplaced: ($, { list }) => {
       if ($.model.status !== "unlocked" || list.id !== $.model.listId) {
         return $.model;
@@ -1032,10 +1067,13 @@ export const ListDetailRoutePageNoDeps = Html.component({
       if ($.model.status !== "unlocked" || list.id !== $.model.listId) {
         return $.model;
       }
+      const shouldResetSpoilerShield =
+        $.model.pendingSelfRedrawSse === 0 && hasAssignmentRecipientsChanged($.model.list, list);
       return $.evolve({
         list,
         refreshSeq: $.model.refreshSeq + 1,
         liveStatus: "live",
+        ...(shouldResetSpoilerShield ? { drawEpoch: $.model.drawEpoch + 1 } : {}),
       });
     },
     LiveDeliveryUpdated: (
@@ -1101,6 +1139,14 @@ export const ListDetailRoutePageNoDeps = Html.component({
         return $.evolve({
           status: "not_found",
           ...resetUnlockedState($.model.requestSeq + 1),
+        });
+      }
+      if (reason === "redraw" && $.model.pendingSelfRedrawSse > 0) {
+        // Suppress self-triggered redraw remount so DrawnAssignmentsSection keeps its
+        // in-flight command / confirmation banner and resets Spoiler Shield in place.
+        return $.evolve({
+          liveStatus: "live",
+          pendingSelfRedrawSse: $.model.pendingSelfRedrawSse - 1,
         });
       }
       const nextRefreshSeq = $.model.refreshSeq + 1;
@@ -1792,6 +1838,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
                           ListDetailMessage.RosterParticipantUpdated({ participant }),
                         ListReplaced: ({ list: replacedList }) =>
                           ListDetailMessage.DrawnListReplaced({ list: replacedList }),
+                        RedrawStarted: () => ListDetailMessage.DrawnRedrawStarted(),
+                        RedrawFailed: () => ListDetailMessage.DrawnRedrawFailed(),
                         RefreshRequested: () => ListDetailMessage.DrawnRefreshRequested(),
                         ListLocked: () => ListDetailMessage.RosterReportedLocked(),
                         ListMissing: () => ListDetailMessage.RosterReportedMissing(),

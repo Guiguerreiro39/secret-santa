@@ -188,6 +188,7 @@ describe("createApp global middleware stack", () => {
 
   it("preserves AppType inference for hc<AppType> and exports typed AUTH_SECURITY", async () => {
     expect(AUTH_SECURITY).toEqual([
+      { bearerAuth: [] },
       { cookieAuth: [] },
     ]);
 

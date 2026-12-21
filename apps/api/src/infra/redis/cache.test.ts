@@ -124,7 +124,7 @@ describe("redis cache adapter specifics", () => {
     await cache.set("users", "u1", null);
     expect(setCalls[0]).toEqual({
       key: "custom:users:v0:u1",
-      value: JSON.stringify({ v: null }),
+      value: JSON.stringify({ v: 1, data: null }),
       ttl: 300,
     });
     expect(await cache.get("users", "u1")).toBeNull();
@@ -135,7 +135,7 @@ describe("redis cache adapter specifics", () => {
     await cache.set("users", "u2", { ok: true }, 45);
     expect(setCalls[1]).toEqual({
       key: "custom:users:v1:u2",
-      value: JSON.stringify({ v: { ok: true } }),
+      value: JSON.stringify({ v: 1, data: { ok: true } }),
       ttl: 45,
     });
   });

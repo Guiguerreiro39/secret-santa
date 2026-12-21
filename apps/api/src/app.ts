@@ -36,6 +36,7 @@ const defaultBodyLimit = bodyLimit({
 
 const defaultTimeout = timeout(
   DEFAULT_REQUEST_TIMEOUT_MS,
+  // Hono's `timeout` middleware requires returning an `HTTPException`, which `createErrorHandler` normalizes.
   () => new HTTPException(408, { message: "Request timeout" }),
 );
 

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "@effect/vitest";
+import { THEME_COLOR_DARK, THEME_COLOR_LIGHT } from "#shared/ui/theme-provider";
 
 const ROOT = resolve(process.cwd());
 const SRC_DIR = join(ROOT, "src");
@@ -592,5 +593,21 @@ describe("Cozy Storybook North Pole theme & UI catalog hygiene", () => {
     }
 
     expect(unused).toEqual([]);
+  });
+
+  it("keeps ThemeProvider meta theme-color literals synchronized with --surface in theme.css", () => {
+    const themeCss = readFileSync(join(STYLES_DIR, "theme.css"), "utf8");
+    const blocks = parseCssCustomPropertyBlocks(themeCss);
+    const lightBlock = blocks.get(':root, [data-theme="north-pole"]');
+    const darkBlock = blocks.get('.dark, .dark[data-theme="north-pole"]');
+
+    expect(lightBlock).toBeDefined();
+    expect(darkBlock).toBeDefined();
+
+    const lightSurface = lightBlock ? resolveTokenValue("--surface", lightBlock) : undefined;
+    const darkSurface = darkBlock ? resolveTokenValue("--surface", darkBlock) : undefined;
+
+    expect(THEME_COLOR_LIGHT).toBe(lightSurface);
+    expect(THEME_COLOR_DARK).toBe(darkSurface);
   });
 });

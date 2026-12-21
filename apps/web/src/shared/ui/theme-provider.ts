@@ -19,8 +19,21 @@ import {
   ThemeStorage,
 } from "#shared/lib/theme";
 
-const THEME_COLOR_LIGHT = "oklch(0.985 0.008 82)";
-const THEME_COLOR_DARK = "oklch(0.165 0.024 166)";
+export const THEME_COLOR_LIGHT = "oklch(0.985 0.008 82)";
+export const THEME_COLOR_DARK = "oklch(0.165 0.024 166)";
+
+function computeThemeSwitchPatch(
+  model: ThemeProviderModel,
+  nextMode: ThemeMode,
+  nextSystemDark: boolean,
+): { readonly switching: true; readonly switchSeq: number } | null {
+  const prevResolved = resolveThemeMode(model.mode, model.systemDark);
+  const nextResolved = resolveThemeMode(nextMode, nextSystemDark);
+  if (!model.synced || nextResolved === prevResolved) {
+    return null;
+  }
+  return { switching: true, switchSeq: model.switchSeq + 1 };
+}
 
 export const ThemeSharedState = Schema.Struct({
   mode: ThemeMode,
@@ -169,30 +182,23 @@ export const ThemeProvider = Html.component({
         switchSeq: $.model.switchSeq,
       }),
     ChangedSystemDark: ($, { dark }) => {
-      const prevResolved = resolveThemeMode($.model.mode, $.model.systemDark);
-      const nextResolved = resolveThemeMode($.model.mode, dark);
-      if ($.model.synced && nextResolved !== prevResolved) {
-        const nextSeq = $.model.switchSeq + 1;
-        return $.evolve({
-          systemDark: dark,
-          switching: true,
-          switchSeq: nextSeq,
-        }).run(FinishThemeSwitch.make({ seq: nextSeq }));
+      const transition = computeThemeSwitchPatch($.model, $.model.mode, dark);
+      if (transition !== null) {
+        return $.evolve({ systemDark: dark, ...transition }).run(
+          FinishThemeSwitch.make({ seq: transition.switchSeq }),
+        );
       }
       return $.evolve({ systemDark: dark });
     },
     ChangedStorageSnapshot: ($, { snapshot }) => {
-      const prevResolved = resolveThemeMode($.model.mode, $.model.systemDark);
-      const nextResolved = resolveThemeMode(snapshot.mode, $.model.systemDark);
-      if ($.model.synced && nextResolved !== prevResolved) {
-        const nextSeq = $.model.switchSeq + 1;
+      const transition = computeThemeSwitchPatch($.model, snapshot.mode, $.model.systemDark);
+      if (transition !== null) {
         return $.evolve({
           mode: snapshot.mode,
           preset: snapshot.preset,
           synced: true,
-          switching: true,
-          switchSeq: nextSeq,
-        }).run(FinishThemeSwitch.make({ seq: nextSeq }));
+          ...transition,
+        }).run(FinishThemeSwitch.make({ seq: transition.switchSeq }));
       }
       return $.evolve({
         mode: snapshot.mode,
@@ -201,16 +207,16 @@ export const ThemeProvider = Html.component({
       });
     },
     RequestedSetMode: ($, { mode }) => {
-      const prevResolved = resolveThemeMode($.model.mode, $.model.systemDark);
-      const nextResolved = resolveThemeMode(mode, $.model.systemDark);
-      if ($.model.synced && nextResolved !== prevResolved) {
-        const nextSeq = $.model.switchSeq + 1;
+      const transition = computeThemeSwitchPatch($.model, mode, $.model.systemDark);
+      if (transition !== null) {
         return $.evolve({
           mode,
           synced: true,
-          switching: true,
-          switchSeq: nextSeq,
-        }).run(WriteThemeMode.make({ mode }), FinishThemeSwitch.make({ seq: nextSeq }));
+          ...transition,
+        }).run(
+          WriteThemeMode.make({ mode }),
+          FinishThemeSwitch.make({ seq: transition.switchSeq }),
+        );
       }
       return $.evolve({ mode, synced: true }).run(WriteThemeMode.make({ mode }));
     },

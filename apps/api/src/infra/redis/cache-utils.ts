@@ -13,11 +13,13 @@ export function buildCacheKey(
   return `${prefix}:${namespace}:v${version}:${key}`;
 }
 
+const CACHE_ENVELOPE_VERSION = 1;
+
 export function serializeCacheValue<T>(value: T): string | null {
   if (value === undefined) {
     return null;
   }
-  return JSON.stringify({ v: value });
+  return JSON.stringify({ v: CACHE_ENVELOPE_VERSION, data: value });
 }
 
 export function deserializeCacheValue<T>(
@@ -25,8 +27,15 @@ export function deserializeCacheValue<T>(
 ): { hit: true; value: T } | { hit: false } {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === "object" && parsed !== null && Object.hasOwn(parsed, "v")) {
-      return { hit: true, value: (parsed as { v: T }).v };
+    if (
+      typeof parsed === "object"
+      && parsed !== null
+      && "v" in parsed
+      && parsed.v === CACHE_ENVELOPE_VERSION
+      && "data" in parsed
+      && Object.hasOwn(parsed, "data")
+    ) {
+      return { hit: true, value: parsed.data as T };
     }
     return { hit: false };
   }

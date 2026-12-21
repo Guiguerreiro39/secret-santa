@@ -20,11 +20,13 @@ import {
   UpdateParticipantCommand,
 } from "#features/lists/ui/participant-roster-section";
 import {
+  DrawSecretSantaList,
   FetchListDetail,
   ListDetailMessage,
   ListDetailRoutePageNoDeps,
   LockCurrentList,
   ReadClipboardOrigin,
+  RefreshListSnapshot,
   SaveEditList,
 } from "#routes/list-detail";
 import type { Participant, SecretSantaList } from "#shared/api/client";
@@ -1008,6 +1010,201 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
           .resolve(FocusElementRef, Component.noop);
         expect(story.model.deleting).toBe(false);
         expect(story.model.deletingParticipantId).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "transitions cleanly to locked when DrawSecretSantaList receives 401 after refreshSeq has advanced",
+    () =>
+      Effect.gen(function* () {
+        const draftReady: SecretSantaList = {
+          ...LIST_A,
+          participants: [
+            {
+              id: "p1",
+              listId: "list-alpha",
+              name: "Alice",
+              email: "alice@example.com",
+              giftHint: null,
+              assignment: null,
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+            {
+              id: "p2",
+              listId: "list-alpha",
+              name: "Bob",
+              email: "bob@example.com",
+              giftHint: null,
+              assignment: null,
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+            {
+              id: "p3",
+              listId: "list-alpha",
+              name: "Clara",
+              email: "clara@example.com",
+              giftHint: null,
+              assignment: null,
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        };
+
+        const story = yield* Story.make(ListDetailRoutePageNoDeps, {
+          id: "list-alpha",
+          created: false,
+        });
+        story
+          .resolve(
+            ReadClipboardOrigin,
+            ListDetailMessage.LoadedOrigin({ origin: "http://localhost" }),
+          )
+          .resolve(
+            FetchListDetail,
+            ListDetailMessage.CompletedLoadList({
+              guard: { seq: 1, listId: "list-alpha" },
+              list: draftReady,
+            }),
+          );
+
+        // Advance refreshSeq well beyond requestSeq (simulating roster edits & SSE snapshots)
+        story
+          .send(ListDetailMessage.LiveSnapshotReceived({ list: draftReady }))
+          .send(ListDetailMessage.LiveSnapshotReceived({ list: draftReady }))
+          .send(ListDetailMessage.LiveSnapshotReceived({ list: draftReady }));
+        expect(story.model.refreshSeq).toBeGreaterThan(story.model.requestSeq + 1);
+
+        // Trigger draw -> receives ReportedLocked (from 401 UnauthorizedError)
+        story
+          .send(ListDetailMessage.SetDrawDialogOpen({ open: true }))
+          .send(ListDetailMessage.ConfirmedDrawList());
+        expect(story.model.drawing).toBe(true);
+
+        story.resolve(
+          DrawSecretSantaList,
+          ListDetailMessage.ReportedLocked({
+            guard: { seq: story.model.requestSeq, listId: "list-alpha" },
+          }),
+        );
+
+        expect(story.model.status).toBe("locked");
+        expect(story.model.drawing).toBe(false);
+        expect(story.model.drawDialogOpen).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "suppresses self-triggered redraw SSE remounts while bumping drawEpoch on remote redraw and offline-reconnect reassignment",
+    () =>
+      Effect.gen(function* () {
+        const makeDrawnList = (pairings: readonly [string, string, string]): SecretSantaList => ({
+          ...LIST_A,
+          status: "drawn",
+          participants: [
+            {
+              id: "p1",
+              listId: "list-alpha",
+              name: "Alice",
+              email: "alice@example.com",
+              giftHint: null,
+              assignment: {
+                recipientId: pairings[0],
+                recipientName: pairings[0],
+                emailStatus: "sent",
+                lastEmailSentAt: "2026-12-20T00:00:00.000Z",
+                lastEmailError: null,
+                revealedAt: null,
+              },
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+            {
+              id: "p2",
+              listId: "list-alpha",
+              name: "Bob",
+              email: "bob@example.com",
+              giftHint: null,
+              assignment: {
+                recipientId: pairings[1],
+                recipientName: pairings[1],
+                emailStatus: "sent",
+                lastEmailSentAt: "2026-12-20T00:00:00.000Z",
+                lastEmailError: null,
+                revealedAt: null,
+              },
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+            {
+              id: "p3",
+              listId: "list-alpha",
+              name: "Clara",
+              email: "clara@example.com",
+              giftHint: null,
+              assignment: {
+                recipientId: pairings[2],
+                recipientName: pairings[2],
+                emailStatus: "sent",
+                lastEmailSentAt: "2026-12-20T00:00:00.000Z",
+                lastEmailError: null,
+                revealedAt: null,
+              },
+              createdAt: "2026-12-20T00:00:00.000Z",
+              updatedAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        });
+
+        const draw1 = makeDrawnList(["p2", "p3", "p1"]);
+        const draw2 = makeDrawnList(["p3", "p1", "p2"]);
+
+        const story = yield* Story.make(ListDetailRoutePageNoDeps, {
+          id: "list-alpha",
+          created: false,
+        });
+        story
+          .resolve(
+            ReadClipboardOrigin,
+            ListDetailMessage.LoadedOrigin({ origin: "http://localhost" }),
+          )
+          .resolve(
+            FetchListDetail,
+            ListDetailMessage.CompletedLoadList({
+              guard: { seq: 1, listId: "list-alpha" },
+              list: draw1,
+            }),
+          );
+
+        const initialEpoch = story.model.drawEpoch;
+
+        // 1. Self-triggered redraw: SSE arrives without remounting DrawnAssignmentsSection
+        story
+          .send(ListDetailMessage.DrawnRedrawStarted())
+          .send(ListDetailMessage.LiveListUpdated({ listId: "list-alpha", reason: "redraw" }));
+        expect(story.model.drawEpoch).toBe(initialEpoch);
+        expect(story.model.pendingSelfRedrawSse).toBe(0);
+
+        // 2. Remote redraw from another tab bumps drawEpoch and refreshes snapshot
+        story.send(ListDetailMessage.LiveListUpdated({ listId: "list-alpha", reason: "redraw" }));
+        expect(story.model.drawEpoch).toBe(initialEpoch + 1);
+        story.resolve(
+          RefreshListSnapshot,
+          ListDetailMessage.CompletedRefreshList({
+            guard: { seq: story.model.refreshSeq, listId: "list-alpha" },
+            list: draw2,
+          }),
+        );
+
+        // 3. Offline-then-reconnect SSE init snapshot with unchanged recipients keeps drawEpoch stable
+        story.send(ListDetailMessage.LiveSnapshotReceived({ list: draw2 }));
+        expect(story.model.drawEpoch).toBe(initialEpoch + 1);
+
+        // 4. Offline-then-reconnect SSE init snapshot after a remote redraw resets Spoiler Shield
+        story.send(ListDetailMessage.LiveSnapshotReceived({ list: draw1 }));
+        expect(story.model.drawEpoch).toBe(initialEpoch + 2);
       }).pipe(Effect.scoped),
   );
 });

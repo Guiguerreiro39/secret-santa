@@ -44,6 +44,7 @@ describe("system module", () => {
     expect(doc.openapi).toBe("3.1.0");
     expect(doc.info.title).toBe("Secret Santa API");
     expect(doc.components?.securitySchemes).toEqual({
+      bearerAuth: { type: "http", scheme: "bearer" },
       cookieAuth: { type: "apiKey", in: "cookie", name: "secret_santa_session" },
     });
     expect(doc.paths).toHaveProperty("/");

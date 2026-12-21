@@ -113,6 +113,8 @@ export type DrawnAssignmentsProps = typeof DrawnAssignmentsProps.Type;
 export const DrawnAssignmentsEvents = UiSchema.TaggedEnum({
   ParticipantUpdated: { participant: ParticipantSchema },
   ListReplaced: { list: SecretSantaListSchema },
+  RedrawStarted: {},
+  RedrawFailed: {},
   RefreshRequested: {},
   ListLocked: {},
   ListMissing: {},
@@ -1508,7 +1510,9 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         redrawSeq: nextSeq,
         redrawing: true,
         redrawError: Option.none(),
-      }).run(RedrawListCommand.make({ guard: { seq: nextSeq, listId: $.props.listId } }));
+      })
+        .emit(DrawnAssignmentsEvents.RedrawStarted())
+        .run(RedrawListCommand.make({ guard: { seq: nextSeq, listId: $.props.listId } }));
     },
     SucceededRedrawList: ($, { guard, list }) => {
       if (!isMatchingListGuard($.model.redrawSeq, $.props.listId, guard)) {
@@ -1533,7 +1537,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
       return $.evolve({
         redrawing: false,
         redrawError: Option.some(message),
-      });
+      }).emit(DrawnAssignmentsEvents.RedrawFailed());
     },
     SetResetDialogOpen: ($, { open }) => {
       if (!open && $.model.resetting) {
