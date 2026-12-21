@@ -1207,4 +1207,120 @@ describe("ListDetailRoutePage (/lists/:id)", () => {
         expect(story.model.drawEpoch).toBe(initialEpoch + 2);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "does not drop an in-flight Cycle Splice refresh when a worker LiveDeliveryUpdated SSE event arrives concurrently",
+    () =>
+      Effect.gen(function* () {
+        const makeParticipant = (
+          id: string,
+          name: string,
+          recipientId: string,
+          emailStatus: "pending" | "sent",
+        ): Participant => ({
+          id,
+          listId: "list-alpha",
+          name,
+          email: `${id}@example.com`,
+          giftHint: null,
+          assignment: {
+            recipientId,
+            recipientName: recipientId,
+            emailStatus,
+            lastEmailSentAt: emailStatus === "sent" ? "2026-12-20T00:00:00.000Z" : null,
+            lastEmailError: null,
+            revealedAt: null,
+          },
+          createdAt: "2026-12-20T00:00:00.000Z",
+          updatedAt: "2026-12-20T00:00:00.000Z",
+        });
+
+        const threePersonList: SecretSantaList = {
+          ...LIST_A,
+          status: "drawn",
+          participants: [
+            makeParticipant("p1", "Alice", "p2", "sent"),
+            makeParticipant("p2", "Bob", "p3", "sent"),
+            makeParticipant("p3", "Clara", "p1", "sent"),
+          ],
+        };
+        const fourPersonPending: SecretSantaList = {
+          ...LIST_A,
+          status: "drawn",
+          participants: [
+            makeParticipant("p1", "Alice", "p4", "pending"),
+            makeParticipant("p2", "Bob", "p3", "sent"),
+            makeParticipant("p3", "Clara", "p1", "sent"),
+            makeParticipant("p4", "David", "p2", "pending"),
+          ],
+        };
+        const fourPersonSent: SecretSantaList = {
+          ...LIST_A,
+          status: "drawn",
+          participants: [
+            makeParticipant("p1", "Alice", "p4", "sent"),
+            makeParticipant("p2", "Bob", "p3", "sent"),
+            makeParticipant("p3", "Clara", "p1", "sent"),
+            makeParticipant("p4", "David", "p2", "sent"),
+          ],
+        };
+
+        const story = yield* Story.make(ListDetailRoutePageNoDeps, {
+          id: "list-alpha",
+          created: false,
+        });
+        story
+          .resolve(
+            ReadClipboardOrigin,
+            ListDetailMessage.LoadedOrigin({ origin: "http://localhost" }),
+          )
+          .resolve(
+            FetchListDetail,
+            ListDetailMessage.CompletedLoadList({
+              guard: { seq: 1, listId: "list-alpha" },
+              list: threePersonList,
+            }),
+          );
+
+        // Cycle Splice triggers RefreshListSnapshot
+        story.send(ListDetailMessage.DrawnRefreshRequested()).keepPending(RefreshListSnapshot);
+        const firstRefreshSeq = story.model.refreshSeq;
+
+        // BullMQ worker sends email and broadcasts delivery_updated BEFORE the refresh GET returns
+        story.send(
+          ListDetailMessage.LiveDeliveryUpdated({
+            listId: "list-alpha",
+            participantId: "p4",
+            emailStatus: "sent",
+            lastEmailSentAt: "2026-12-20T00:01:00.000Z",
+            lastEmailError: null,
+          }),
+        );
+
+        // The in-flight refresh MUST still apply the 4-participant list AND queue a follow-up refresh
+        story.resolve(
+          RefreshListSnapshot,
+          ListDetailMessage.CompletedRefreshList({
+            guard: { seq: firstRefreshSeq, listId: "list-alpha" },
+            list: fourPersonPending,
+          }),
+        );
+        expect(story.model.list?.participants).toHaveLength(4);
+        expect(story.model.refreshInFlight).toBe(true);
+
+        // Follow-up refresh converges cleanly to all 4 sent
+        story.resolve(
+          RefreshListSnapshot,
+          ListDetailMessage.CompletedRefreshList({
+            guard: { seq: story.model.refreshSeq, listId: "list-alpha" },
+            list: fourPersonSent,
+          }),
+        );
+        expect(story.model.list?.participants).toHaveLength(4);
+        expect(
+          story.model.list?.participants.every((p) => p.assignment?.emailStatus === "sent"),
+        ).toBe(true);
+        expect(story.model.refreshInFlight).toBe(false);
+      }).pipe(Effect.scoped),
+  );
 });

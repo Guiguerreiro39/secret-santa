@@ -683,6 +683,8 @@ function resetUnlockedState(nextSeq: number) {
     resetFeedback: Option.none<string>(),
     drawEpoch: 1,
     pendingSelfRedrawSse: 0,
+    refreshInFlight: false,
+    liveEventDuringRefresh: false,
     liveStatus: "idle" as const,
   };
 }
@@ -726,6 +728,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
     resetFeedback: Schema.Option(Schema.String),
     drawEpoch: Schema.Number,
     pendingSelfRedrawSse: Schema.Number,
+    refreshInFlight: Schema.Boolean,
+    liveEventDuringRefresh: Schema.Boolean,
     liveStatus: LiveConnectionStatusSchema,
   }),
   message: ListDetailMessage,
@@ -1010,6 +1014,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
       return $.evolve({
         list,
         refreshSeq: $.model.refreshSeq + 1,
+        refreshInFlight: false,
+        liveEventDuringRefresh: false,
         drawing: false,
         drawDialogOpen: false,
         drawError: Option.none(),
@@ -1028,9 +1034,11 @@ export const ListDetailRoutePageNoDeps = Html.component({
     },
     DrawnRefreshRequested: ($) => {
       const nextRefreshSeq = $.model.refreshSeq + 1;
-      return $.evolve({ refreshSeq: nextRefreshSeq }).run(
-        RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId: $.model.listId } }),
-      );
+      return $.evolve({
+        refreshSeq: nextRefreshSeq,
+        refreshInFlight: true,
+        liveEventDuringRefresh: false,
+      }).run(RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId: $.model.listId } }));
     },
     DrawnRedrawStarted: ($) => $.evolve({ pendingSelfRedrawSse: $.model.pendingSelfRedrawSse + 1 }),
     DrawnRedrawFailed: ($) =>
@@ -1045,6 +1053,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
       const next = $.evolve({
         list,
         refreshSeq: $.model.refreshSeq + 1,
+        refreshInFlight: false,
+        liveEventDuringRefresh: false,
         editForm: initEditFormFromList(list),
         focusDrawnHeading: false,
         ...(transitionedToDraft
@@ -1072,6 +1082,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
       return $.evolve({
         list,
         refreshSeq: $.model.refreshSeq + 1,
+        refreshInFlight: false,
+        liveEventDuringRefresh: false,
         liveStatus: "live",
         ...(shouldResetSpoilerShield ? { drawEpoch: $.model.drawEpoch + 1 } : {}),
       });
@@ -1083,48 +1095,72 @@ export const ListDetailRoutePageNoDeps = Html.component({
       if ($.model.status !== "unlocked" || $.model.list === null || $.model.list.id !== listId) {
         return $.model;
       }
+      const hasParticipant = $.model.list.participants.some((p) => p.id === participantId);
+      const patchedList = {
+        ...$.model.list,
+        participants: $.model.list.participants.map((p) =>
+          p.id === participantId && p.assignment !== null
+            ? {
+                ...p,
+                assignment: {
+                  ...p.assignment,
+                  emailStatus,
+                  lastEmailSentAt,
+                  lastEmailError,
+                },
+              }
+            : p,
+        ),
+      };
+      if (!hasParticipant && !$.model.refreshInFlight) {
+        const nextRefreshSeq = $.model.refreshSeq + 1;
+        return $.evolve({
+          liveStatus: "live",
+          refreshSeq: nextRefreshSeq,
+          refreshInFlight: true,
+          liveEventDuringRefresh: false,
+          list: patchedList,
+        }).run(RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId } }));
+      }
       return $.evolve({
         liveStatus: "live",
-        refreshSeq: $.model.refreshSeq + 1,
-        list: {
-          ...$.model.list,
-          participants: $.model.list.participants.map((p) =>
-            p.id === participantId && p.assignment !== null
-              ? {
-                  ...p,
-                  assignment: {
-                    ...p.assignment,
-                    emailStatus,
-                    lastEmailSentAt,
-                    lastEmailError,
-                  },
-                }
-              : p,
-          ),
-        },
+        ...($.model.refreshInFlight ? { liveEventDuringRefresh: true } : {}),
+        list: patchedList,
       });
     },
     LiveParticipantRevealed: ($, { listId, participantId, revealedAt }) => {
       if ($.model.status !== "unlocked" || $.model.list === null || $.model.list.id !== listId) {
         return $.model;
       }
+      const hasParticipant = $.model.list.participants.some((p) => p.id === participantId);
+      const patchedList = {
+        ...$.model.list,
+        participants: $.model.list.participants.map((p) =>
+          p.id === participantId && p.assignment !== null
+            ? {
+                ...p,
+                assignment: {
+                  ...p.assignment,
+                  revealedAt,
+                },
+              }
+            : p,
+        ),
+      };
+      if (!hasParticipant && !$.model.refreshInFlight) {
+        const nextRefreshSeq = $.model.refreshSeq + 1;
+        return $.evolve({
+          liveStatus: "live",
+          refreshSeq: nextRefreshSeq,
+          refreshInFlight: true,
+          liveEventDuringRefresh: false,
+          list: patchedList,
+        }).run(RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId } }));
+      }
       return $.evolve({
         liveStatus: "live",
-        refreshSeq: $.model.refreshSeq + 1,
-        list: {
-          ...$.model.list,
-          participants: $.model.list.participants.map((p) =>
-            p.id === participantId && p.assignment !== null
-              ? {
-                  ...p,
-                  assignment: {
-                    ...p.assignment,
-                    revealedAt,
-                  },
-                }
-              : p,
-          ),
-        },
+        ...($.model.refreshInFlight ? { liveEventDuringRefresh: true } : {}),
+        list: patchedList,
       });
     },
     LiveListUpdated: ($, { listId, reason }) => {
@@ -1153,6 +1189,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
       return $.evolve({
         liveStatus: "live",
         refreshSeq: nextRefreshSeq,
+        refreshInFlight: true,
+        liveEventDuringRefresh: false,
         ...(reason === "redraw" ? { drawEpoch: $.model.drawEpoch + 1 } : {}),
       }).run(RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId } }));
     },
@@ -1173,8 +1211,21 @@ export const ListDetailRoutePageNoDeps = Html.component({
       ) {
         return $.model;
       }
+      if ($.model.liveEventDuringRefresh) {
+        const nextRefreshSeq = $.model.refreshSeq + 1;
+        return $.evolve({
+          list,
+          refreshSeq: nextRefreshSeq,
+          refreshInFlight: true,
+          liveEventDuringRefresh: false,
+        }).run(
+          RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId: $.model.listId } }),
+        );
+      }
       return $.evolve({
         list,
+        refreshInFlight: false,
+        liveEventDuringRefresh: false,
       });
     },
     ReportedRefreshLocked: ($, { guard }) => {
@@ -1195,7 +1246,10 @@ export const ListDetailRoutePageNoDeps = Html.component({
         ...resetUnlockedState($.model.requestSeq + 1),
       });
     },
-    IgnoredRefreshFailure: ($) => $.model,
+    IgnoredRefreshFailure: ($, { guard }) =>
+      isMatchingListGuard($.model.refreshSeq, $.model.listId, guard)
+        ? $.evolve({ refreshInFlight: false, liveEventDuringRefresh: false })
+        : $.model,
     RosterParticipantCreated: ($, { participant }) => {
       if ($.model.list === null || participant.listId !== $.model.list.id) {
         return $.model;
