@@ -7,7 +7,7 @@ Zero-React Effect v4 + `@effect/ui` + `@effect/ui-kit` frontend for the Family S
 - Design system & OKLCH tokens: [`DESIGN.md`](./DESIGN.md)
 - Frontend TEA coding standards: [`CODING_STANDARDS.md`](./CODING_STANDARDS.md)
 - Root product charter, domain glossary & ADRs: `../../PRODUCT.md`, `../../GLOSSARY.md`, `../../docs/adr/`
-- Active routes: `src/routes/home.ts`, `src/routes/not-found.ts`
+- Active routes: `src/routes/home.ts`, `src/routes/list-detail.ts`, `src/routes/reveal.ts`, `src/routes/not-found.ts`
 
 ## Scripts
 

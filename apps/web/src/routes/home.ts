@@ -155,7 +155,7 @@ const HomeRoutePageNoDeps = Html.component({
               h.section
                 .class("grid gap-8 lg:grid-cols-[1.08fr_0.92fr] lg:items-start lg:gap-10")
                 .children(
-                  h.div.class("space-y-6 pt-1").children(
+                  h.div.class("min-w-0 space-y-6 pt-1").children(
                     h.h1
                       .class(
                         "font-display text-display-lg text-foreground text-balance tracking-tight",
@@ -233,7 +233,7 @@ const HomeRoutePageNoDeps = Html.component({
                   // Open Existing List
                   h.div
                     .attr("data-testid", "open-existing-list-card")
-                    .class(cardClass())
+                    .class(cardClass("min-w-0"))
                     .children(
                       h.div
                         .class(cardHeaderClass())
@@ -300,7 +300,7 @@ const HomeRoutePageNoDeps = Html.component({
                     ),
 
                   // Recent Lists on This Device
-                  h.div.class(cardClass()).children(
+                  h.div.class(cardClass("min-w-0")).children(
                     h.div
                       .class(cardHeaderClass())
                       .children(

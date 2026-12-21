@@ -1447,7 +1447,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                     ),
 
                     // Action Bar: Copy Link, Edit Details, Lock List, Delete List
-                    h.div.class("flex flex-wrap items-center gap-2.5 shrink-0").children(
+                    h.div.class("flex flex-wrap items-center gap-2.5 min-w-0 max-w-full").children(
                       Button(h, { variant: "outline", size: "sm" })
                         .on("click", ListDetailMessage.ClickedCopyManageLink())
                         .children(

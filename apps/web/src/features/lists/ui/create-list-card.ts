@@ -235,7 +235,7 @@ const CreateListCardNoDeps = Html.component({
   view: (h, model) => {
     const validated = CreateListValidation.validate(model.form);
 
-    return h.div.class(cardClass("overflow-hidden")).children(
+    return h.div.class(cardClass("min-w-0 overflow-hidden")).children(
       h.div
         .class("px-4 pt-3 bg-surface-container-low/60 border-b border-outline-variant/40")
         .children(FairyLightsGarlandIllustration(h, {})),

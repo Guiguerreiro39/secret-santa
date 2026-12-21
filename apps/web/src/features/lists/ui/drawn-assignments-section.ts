@@ -1690,7 +1690,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
                     "Every Participant has a unique Secret Santa Assignment. Assignments stay masked behind the Spoiler Shield by default.",
                   ),
               ),
-            h.div.class("flex flex-wrap items-center gap-2 shrink-0").children(
+            h.div.class("flex flex-wrap items-center gap-2 min-w-0 max-w-full").children(
               Badge(h, { variant: "secondary", className: "tabular-nums shrink-0" }).children(
                 `${totalCount} Participants`,
               ),
@@ -1836,7 +1836,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
                     ),
                 ),
               ),
-              h.div.class("flex flex-wrap items-center gap-2 shrink-0").children(
+              h.div.class("flex flex-wrap items-center gap-2 min-w-0 max-w-full").children(
                 Button(h, {
                   variant: "outline",
                   size: "sm",
@@ -2107,7 +2107,7 @@ function renderDrawnParticipantRow(
 
         // Per-row actions: Reveal Pairing, Copy Reveal Link, Resend Email
         assignment
-          ? h.div.class("flex flex-wrap items-center gap-2 shrink-0").children(
+          ? h.div.class("flex flex-wrap items-center gap-2 min-w-0 max-w-full").children(
               Button(h, {
                 variant: "outline",
                 size: "sm",

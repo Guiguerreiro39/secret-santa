@@ -14,6 +14,7 @@
     "lint": "pnpm -r --if-present lint",
     "lint:fix": "pnpm -r --if-present lint:fix",
     "test": "pnpm --filter @secret-santa/api test && pnpm --filter @secret-santa/web test",
+    "test:e2e": "pnpm --filter @secret-santa/e2e test:e2e",
     "build": "pnpm --filter @secret-santa/api build && pnpm --filter @secret-santa/web build",
     "sync:openapi": "pnpm --filter @secret-santa/web sync:openapi:dump",
     "db:generate": "pnpm --filter @secret-santa/api db:generate",
