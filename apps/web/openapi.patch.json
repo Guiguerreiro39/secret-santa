@@ -1,0 +1,5 @@
+[
+  { "op": "add", "path": "/paths/~1/get/operationId", "value": "getRoot" },
+  { "op": "add", "path": "/paths/~1health/get/operationId", "value": "getHealth" },
+  { "op": "add", "path": "/paths/~1ready/get/operationId", "value": "getReady" }
+]

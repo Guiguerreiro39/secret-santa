@@ -1,0 +1,110 @@
+import type { PlatformDeps } from "@/core/types";
+import { $ } from "@hono/zod-openapi";
+import { Scalar } from "@scalar/hono-api-reference";
+import { bodyLimit } from "hono/body-limit";
+import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
+import { requestId } from "hono/request-id";
+import { secureHeaders } from "hono/secure-headers";
+import { timeout } from "hono/timeout";
+
+import { createErrorHandler, notFoundHandler, PayloadTooLargeError } from "@/core/errors";
+import { createRouter } from "@/core/http";
+import { createHttpLogger } from "@/core/logger";
+import { metricsMiddleware } from "@/core/observability/metrics";
+import { traceContext } from "@/core/observability/trace";
+import { createOpenAPIDocumentConfig, registerOpenAPISecuritySchemes } from "@/core/openapi";
+import { createApiRateLimiter } from "@/core/rate-limit";
+import { createListsModule } from "@/modules/lists/lists.index";
+import { createRevealModule } from "@/modules/reveal/reveal.index";
+import { createSystemModule } from "@/modules/system/system.index";
+
+const DEFAULT_BODY_LIMIT_BYTES = 1024 * 1024;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const LIST_LIVE_SSE_PATH_PATTERN = /^\/api\/v1\/lists\/[^/]+\/live\/?$/;
+
+function isTimeoutExemptRequest(method: string, path: string): boolean {
+  return method.toUpperCase() === "GET" && LIST_LIVE_SSE_PATH_PATTERN.test(path);
+}
+
+const defaultBodyLimit = bodyLimit({
+  maxSize: DEFAULT_BODY_LIMIT_BYTES,
+  onError: () => {
+    throw new PayloadTooLargeError("Request body exceeds 1 MB limit");
+  },
+});
+
+const defaultTimeout = timeout(
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  // Hono's `timeout` middleware requires returning an `HTTPException`, which `createErrorHandler` normalizes.
+  () => new HTTPException(408, { message: "Request timeout" }),
+);
+
+const defaultSecureHeaders = secureHeaders();
+const referenceSecureHeaders = secureHeaders({
+  contentSecurityPolicy: {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+    styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+    fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+    imgSrc: ["'self'", "data:", "https:"],
+    connectSrc: ["'self'"],
+  },
+});
+
+export function createApp(deps: PlatformDeps) {
+  const base = $(
+    createRouter()
+      .use("*", requestId())
+      .use("*", traceContext())
+      .use("*", createHttpLogger(deps.logger))
+      .use("*", metricsMiddleware(deps.metrics))
+      .use("*", cors({ origin: deps.env.CORS_ORIGINS, credentials: true }))
+      .use("*", async (c, next) => {
+        if (c.req.path === "/reference") {
+          return referenceSecureHeaders(c, next);
+        }
+        return defaultSecureHeaders(c, next);
+      })
+      .use("*", defaultBodyLimit)
+      .use("*", async (c, next) => {
+        if (isTimeoutExemptRequest(c.req.method, c.req.path)) {
+          return next();
+        }
+        return defaultTimeout(c, next);
+      }),
+  )
+    .notFound(notFoundHandler)
+    .onError(createErrorHandler(deps.logger));
+
+  registerOpenAPISecuritySchemes(base);
+
+  const withDocs = $(
+    base
+      .doc31("/doc", () => createOpenAPIDocumentConfig(deps.env.APP_NAME))
+      .get(
+        "/reference",
+        Scalar({
+          pageTitle: deps.env.APP_NAME,
+          theme: "kepler",
+          layout: "classic",
+          sources: [
+            { url: "/doc", title: "API" },
+          ],
+        }),
+      ),
+  );
+
+  const apiV1 = $(
+    createRouter()
+      .use("*", createApiRateLimiter(deps)),
+  )
+    .route("/lists", createListsModule(deps))
+    .route("/reveal", createRevealModule(deps));
+
+  return withDocs
+    .route("/", createSystemModule(deps))
+    .route("/api/v1", apiV1);
+}
+
+export type AppType = ReturnType<typeof createApp>;

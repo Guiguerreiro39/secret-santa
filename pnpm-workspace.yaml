@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "e2e"
+
+onlyBuiltDependencies:
+  - esbuild
+
+ignoredBuiltDependencies:
+  - lefthook
+  - msgpackr-extract
+
+peerDependencyRules:
+  allowedVersions:
+    "@effect/ui": "*"

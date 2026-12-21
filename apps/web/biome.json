@@ -1,0 +1,710 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": false,
+    "includes": [
+      "**",
+      "!!dist",
+      "!!coverage",
+      "!!.verification",
+      "!!biome-plugins",
+      "!!src/shared/api/generated",
+      "!!openapi.json",
+      "!!tsconfig.tsbuildinfo",
+      "!!CHANGELOG.md",
+      "!!**/*.md"
+    ]
+  },
+  "plugins": [
+    {
+      "path": "./biome-plugins/no-import-meta-env.grit",
+      "includes": ["src/**/*.ts", "!src/shared/config/**"]
+    },
+    {
+      "path": "./biome-plugins/no-test-mocking.grit",
+      "includes": ["src/**/*.test.ts", "src/test/**"]
+    }
+  ],
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    },
+    "formatter": {
+      "enabled": true,
+      "indentStyle": "space",
+      "indentWidth": 2
+    },
+    "linter": {
+      "enabled": true
+    }
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "style": {
+        "noProcessEnv": "error",
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": {
+            "strictCase": false,
+            "filenameCases": ["kebab-case"]
+          }
+        },
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": [
+                  "react",
+                  "react/**",
+                  "react-dom",
+                  "react-dom/**",
+                  "@tanstack/**",
+                  "radix-ui",
+                  "radix-ui/**",
+                  "@radix-ui/**",
+                  "better-auth",
+                  "better-auth/**",
+                  "msw",
+                  "msw/**",
+                  "orval",
+                  "orval/**",
+                  "@orval/**",
+                  "dotenv",
+                  "dotenv/**",
+                  "date-fns",
+                  "date-fns/**",
+                  "lucide-react",
+                  "lucide-react/**",
+                  "recharts",
+                  "recharts/**",
+                  "sonner",
+                  "sonner/**",
+                  "vaul",
+                  "vaul/**",
+                  "cmdk",
+                  "cmdk/**",
+                  "input-otp",
+                  "input-otp/**",
+                  "react-day-picker",
+                  "react-day-picker/**",
+                  "react-resizable-panels",
+                  "react-resizable-panels/**",
+                  "next-themes",
+                  "next-themes/**",
+                  "tw-animate-css",
+                  "tw-animate-css/**",
+                  "shadcn",
+                  "shadcn/**"
+                ],
+                "message": "React and legacy baseline packages are forbidden in @secret-santa/web."
+              }
+            ]
+          }
+        }
+      },
+      "nursery": {
+        "useTailwindSortedClasses": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "src/shared/config/**",
+        "vite.config.ts",
+        "vitest.config.ts",
+        "scripts/**",
+        "src/test/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/features/**", "src/shared/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "error",
+            "noReExportAll": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/app/**", "!src/app/**/*.test.ts", "!src/app/**/*.cases.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "#test/*",
+                      "#test/**",
+                      "../test/**",
+                      "../../test/**",
+                      "../../../test/**",
+                      "../../../../test/**",
+                      "**/src/test/**"
+                    ],
+                    "message": "Production modules must not import from #test/* or src/test/**."
+                  },
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@tanstack/**",
+                      "radix-ui",
+                      "radix-ui/**",
+                      "@radix-ui/**",
+                      "better-auth",
+                      "better-auth/**",
+                      "msw",
+                      "msw/**",
+                      "orval",
+                      "orval/**",
+                      "@orval/**",
+                      "dotenv",
+                      "dotenv/**",
+                      "date-fns",
+                      "date-fns/**",
+                      "lucide-react",
+                      "lucide-react/**",
+                      "recharts",
+                      "recharts/**",
+                      "sonner",
+                      "sonner/**",
+                      "vaul",
+                      "vaul/**",
+                      "cmdk",
+                      "cmdk/**",
+                      "input-otp",
+                      "input-otp/**",
+                      "react-day-picker",
+                      "react-day-picker/**",
+                      "react-resizable-panels",
+                      "react-resizable-panels/**",
+                      "next-themes",
+                      "next-themes/**",
+                      "tw-animate-css",
+                      "tw-animate-css/**",
+                      "shadcn",
+                      "shadcn/**"
+                    ],
+                    "message": "React and legacy baseline packages are forbidden in @secret-santa/web."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/routes/**", "!src/routes/**/*.test.ts", "!src/routes/**/*.cases.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["#app/*", "#app/**", "../app/**", "../../app/**", "../../../app/**"],
+                    "message": "Routes FSD Layer must not import upward from App."
+                  },
+                  {
+                    "group": [
+                      "#test/*",
+                      "#test/**",
+                      "../test/**",
+                      "../../test/**",
+                      "../../../test/**",
+                      "../../../../test/**",
+                      "**/src/test/**"
+                    ],
+                    "message": "Production modules must not import from #test/* or src/test/**."
+                  },
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@tanstack/**",
+                      "radix-ui",
+                      "radix-ui/**",
+                      "@radix-ui/**",
+                      "better-auth",
+                      "better-auth/**",
+                      "msw",
+                      "msw/**",
+                      "orval",
+                      "orval/**",
+                      "@orval/**",
+                      "dotenv",
+                      "dotenv/**",
+                      "date-fns",
+                      "date-fns/**",
+                      "lucide-react",
+                      "lucide-react/**",
+                      "recharts",
+                      "recharts/**",
+                      "sonner",
+                      "sonner/**",
+                      "vaul",
+                      "vaul/**",
+                      "cmdk",
+                      "cmdk/**",
+                      "input-otp",
+                      "input-otp/**",
+                      "react-day-picker",
+                      "react-day-picker/**",
+                      "react-resizable-panels",
+                      "react-resizable-panels/**",
+                      "next-themes",
+                      "next-themes/**",
+                      "tw-animate-css",
+                      "tw-animate-css/**",
+                      "shadcn",
+                      "shadcn/**"
+                    ],
+                    "message": "React and legacy baseline packages are forbidden in @secret-santa/web."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/features/**", "!src/features/**/*.test.ts", "!src/features/**/*.cases.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "#routes/*",
+                      "#routes/**",
+                      "#app/*",
+                      "#app/**",
+                      "../routes/**",
+                      "../../routes/**",
+                      "../../../routes/**",
+                      "../../../../routes/**",
+                      "../app/**",
+                      "../../app/**",
+                      "../../../app/**",
+                      "../../../../app/**"
+                    ],
+                    "message": "Feature Slices must not import upward from Routes or App."
+                  },
+                  {
+                    "group": [
+                      "#test/*",
+                      "#test/**",
+                      "../test/**",
+                      "../../test/**",
+                      "../../../test/**",
+                      "../../../../test/**",
+                      "**/src/test/**"
+                    ],
+                    "message": "Production modules must not import from #test/* or src/test/**."
+                  },
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@tanstack/**",
+                      "radix-ui",
+                      "radix-ui/**",
+                      "@radix-ui/**",
+                      "better-auth",
+                      "better-auth/**",
+                      "msw",
+                      "msw/**",
+                      "orval",
+                      "orval/**",
+                      "@orval/**",
+                      "dotenv",
+                      "dotenv/**",
+                      "date-fns",
+                      "date-fns/**",
+                      "lucide-react",
+                      "lucide-react/**",
+                      "recharts",
+                      "recharts/**",
+                      "sonner",
+                      "sonner/**",
+                      "vaul",
+                      "vaul/**",
+                      "cmdk",
+                      "cmdk/**",
+                      "input-otp",
+                      "input-otp/**",
+                      "react-day-picker",
+                      "react-day-picker/**",
+                      "react-resizable-panels",
+                      "react-resizable-panels/**",
+                      "next-themes",
+                      "next-themes/**",
+                      "tw-animate-css",
+                      "tw-animate-css/**",
+                      "shadcn",
+                      "shadcn/**"
+                    ],
+                    "message": "React and legacy baseline packages are forbidden in @secret-santa/web."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/features/*/model/**",
+        "!src/features/*/model/**/*.test.ts",
+        "!src/features/*/model/**/*.cases.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@effect/ui/html", "@effect/ui/html/*", "@effect/ui/html/**"],
+                    "message": "Feature model segments must remain host-agnostic and must not import @effect/ui/html*."
+                  },
+                  {
+                    "group": [
+                      "#routes/*",
+                      "#routes/**",
+                      "#app/*",
+                      "#app/**",
+                      "../routes/**",
+                      "../../routes/**",
+                      "../../../routes/**",
+                      "../../../../routes/**",
+                      "../app/**",
+                      "../../app/**",
+                      "../../../app/**",
+                      "../../../../app/**"
+                    ],
+                    "message": "Feature Slices must not import upward from Routes or App."
+                  },
+                  {
+                    "group": [
+                      "#test/*",
+                      "#test/**",
+                      "../test/**",
+                      "../../test/**",
+                      "../../../test/**",
+                      "../../../../test/**",
+                      "**/src/test/**"
+                    ],
+                    "message": "Production modules must not import from #test/* or src/test/**."
+                  },
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@tanstack/**",
+                      "radix-ui",
+                      "radix-ui/**",
+                      "@radix-ui/**",
+                      "better-auth",
+                      "better-auth/**",
+                      "msw",
+                      "msw/**",
+                      "orval",
+                      "orval/**",
+                      "@orval/**",
+                      "dotenv",
+                      "dotenv/**",
+                      "date-fns",
+                      "date-fns/**",
+                      "lucide-react",
+                      "lucide-react/**",
+                      "recharts",
+                      "recharts/**",
+                      "sonner",
+                      "sonner/**",
+                      "vaul",
+                      "vaul/**",
+                      "cmdk",
+                      "cmdk/**",
+                      "input-otp",
+                      "input-otp/**",
+                      "react-day-picker",
+                      "react-day-picker/**",
+                      "react-resizable-panels",
+                      "react-resizable-panels/**",
+                      "next-themes",
+                      "next-themes/**",
+                      "tw-animate-css",
+                      "tw-animate-css/**",
+                      "shadcn",
+                      "shadcn/**"
+                    ],
+                    "message": "React and legacy baseline packages are forbidden in @secret-santa/web."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/shared/**", "!src/shared/**/*.test.ts", "!src/shared/**/*.cases.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "#features/*",
+                      "#features/**",
+                      "#routes/*",
+                      "#routes/**",
+                      "#app/*",
+                      "#app/**",
+                      "../features/**",
+                      "../../features/**",
+                      "../../../features/**",
+                      "../routes/**",
+                      "../../routes/**",
+                      "../../../routes/**",
+                      "../app/**",
+                      "../../app/**",
+                      "../../../app/**"
+                    ],
+                    "message": "Shared FSD Layer must not depend on Features, Routes, or App."
+                  },
+                  {
+                    "group": [
+                      "#test/*",
+                      "#test/**",
+                      "../test/**",
+                      "../../test/**",
+                      "../../../test/**",
+                      "../../../../test/**",
+                      "**/src/test/**"
+                    ],
+                    "message": "Production modules must not import from #test/* or src/test/**."
+                  },
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@tanstack/**",
+                      "radix-ui",
+                      "radix-ui/**",
+                      "@radix-ui/**",
+                      "better-auth",
+                      "better-auth/**",
+                      "msw",
+                      "msw/**",
+                      "orval",
+                      "orval/**",
+                      "@orval/**",
+                      "dotenv",
+                      "dotenv/**",
+                      "date-fns",
+                      "date-fns/**",
+                      "lucide-react",
+                      "lucide-react/**",
+                      "recharts",
+                      "recharts/**",
+                      "sonner",
+                      "sonner/**",
+                      "vaul",
+                      "vaul/**",
+                      "cmdk",
+                      "cmdk/**",
+                      "input-otp",
+                      "input-otp/**",
+                      "react-day-picker",
+                      "react-day-picker/**",
+                      "react-resizable-panels",
+                      "react-resizable-panels/**",
+                      "next-themes",
+                      "next-themes/**",
+                      "tw-animate-css",
+                      "tw-animate-css/**",
+                      "shadcn",
+                      "shadcn/**"
+                    ],
+                    "message": "React and legacy baseline packages are forbidden in @secret-santa/web."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/shared/routing/**",
+        "!src/shared/routing/**/*.test.ts",
+        "!src/shared/routing/**/*.cases.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@effect/ui/html", "@effect/ui/html/*", "@effect/ui/html/**"],
+                    "message": "Shared routing segment must remain host-agnostic and must not import @effect/ui/html*."
+                  },
+                  {
+                    "group": [
+                      "#features/*",
+                      "#features/**",
+                      "#routes/*",
+                      "#routes/**",
+                      "#app/*",
+                      "#app/**",
+                      "../features/**",
+                      "../../features/**",
+                      "../../../features/**",
+                      "../routes/**",
+                      "../../routes/**",
+                      "../../../routes/**",
+                      "../app/**",
+                      "../../app/**",
+                      "../../../app/**"
+                    ],
+                    "message": "Shared FSD Layer must not depend on Features, Routes, or App."
+                  },
+                  {
+                    "group": [
+                      "#test/*",
+                      "#test/**",
+                      "../test/**",
+                      "../../test/**",
+                      "../../../test/**",
+                      "../../../../test/**",
+                      "**/src/test/**"
+                    ],
+                    "message": "Production modules must not import from #test/* or src/test/**."
+                  },
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "@tanstack/**",
+                      "radix-ui",
+                      "radix-ui/**",
+                      "@radix-ui/**",
+                      "better-auth",
+                      "better-auth/**",
+                      "msw",
+                      "msw/**",
+                      "orval",
+                      "orval/**",
+                      "@orval/**",
+                      "dotenv",
+                      "dotenv/**",
+                      "date-fns",
+                      "date-fns/**",
+                      "lucide-react",
+                      "lucide-react/**",
+                      "recharts",
+                      "recharts/**",
+                      "sonner",
+                      "sonner/**",
+                      "vaul",
+                      "vaul/**",
+                      "cmdk",
+                      "cmdk/**",
+                      "input-otp",
+                      "input-otp/**",
+                      "react-day-picker",
+                      "react-day-picker/**",
+                      "react-resizable-panels",
+                      "react-resizable-panels/**",
+                      "next-themes",
+                      "next-themes/**",
+                      "tw-animate-css",
+                      "tw-animate-css/**",
+                      "shadcn",
+                      "shadcn/**"
+                    ],
+                    "message": "React and legacy baseline packages are forbidden in @secret-santa/web."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+/* src/styles/index.css */
+@import "tailwindcss" source("../");
+@import "./theme.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans antialiased;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans min-h-screen;
+  }
+
+  ::selection {
+    background-color: var(--primary-fixed);
+    color: var(--on-surface);
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  [role="button"],
+  [role="switch"] {
+    touch-action: manipulation;
+  }
+}
+
+/* Unlayered rule overrides all @layer utilities transitions during atomic theme switch */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none;
+}

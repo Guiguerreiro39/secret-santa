@@ -1,0 +1,31 @@
+import type { AppOpenAPI } from "./types";
+
+export const AUTH_SECURITY: Array<Record<string, string[]>> = [
+  { bearerAuth: [] },
+  { cookieAuth: [] },
+];
+
+export const OPENAPI_VERSION = "3.1.0";
+export const API_VERSION = "1.0.0";
+
+export function registerOpenAPISecuritySchemes(app: AppOpenAPI): void {
+  app.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
+    type: "http",
+    scheme: "bearer",
+  });
+  app.openAPIRegistry.registerComponent("securitySchemes", "cookieAuth", {
+    type: "apiKey",
+    in: "cookie",
+    name: "secret_santa_session",
+  });
+}
+
+export function createOpenAPIDocumentConfig(appName: string) {
+  return {
+    openapi: OPENAPI_VERSION,
+    info: {
+      version: API_VERSION,
+      title: appName,
+    },
+  };
+}
