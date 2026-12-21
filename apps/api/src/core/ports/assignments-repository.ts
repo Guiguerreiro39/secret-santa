@@ -69,6 +69,7 @@ export interface PrepareBulkResendResult {
 
 export type CompleteDeliveryInput
   = | {
+    readonly assignmentId?: string;
     readonly listId: string;
     readonly participantId: string;
     readonly deliveryVersion: number;
@@ -76,6 +77,7 @@ export type CompleteDeliveryInput
     readonly sentAt: Date;
   }
   | {
+    readonly assignmentId?: string;
     readonly listId: string;
     readonly participantId: string;
     readonly deliveryVersion: number;

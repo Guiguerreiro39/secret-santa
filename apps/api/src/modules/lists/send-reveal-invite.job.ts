@@ -19,6 +19,7 @@ const MAX_ERROR_MESSAGE_LENGTH = 300;
 
 export const SendRevealInvitePayloadSchema = z.object({
   v: z.literal(1).default(1),
+  assignmentId: z.string().min(1).optional(),
   listId: z.string().min(1),
   participantId: z.string().min(1),
   deliveryVersion: z.number().int().min(1),
@@ -134,6 +135,7 @@ export function registerSendRevealInviteJob(deps: SendRevealInviteJobDeps): void
     );
     if (
       !assignment
+      || (payload.assignmentId !== undefined && assignment.id !== payload.assignmentId)
       || assignment.deliveryVersion !== payload.deliveryVersion
       || assignment.emailStatus !== "pending"
     ) {
@@ -196,6 +198,7 @@ export function registerSendRevealInviteJob(deps: SendRevealInviteJobDeps): void
         deps,
         ctx,
         {
+          ...(payload.assignmentId !== undefined ? { assignmentId: payload.assignmentId } : {}),
           listId: payload.listId,
           participantId: payload.participantId,
           deliveryVersion: payload.deliveryVersion,
@@ -227,6 +230,7 @@ export function registerSendRevealInviteJob(deps: SendRevealInviteJobDeps): void
       deps,
       ctx,
       {
+        ...(payload.assignmentId !== undefined ? { assignmentId: payload.assignmentId } : {}),
         listId: payload.listId,
         participantId: payload.participantId,
         deliveryVersion: payload.deliveryVersion,

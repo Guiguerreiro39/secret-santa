@@ -29,6 +29,14 @@ import { Form, FormErrorBanner, SubmitButton, TextField } from "#shared/ui/form"
 import { Icon } from "#shared/ui/icon";
 import { Spinner } from "#shared/ui/spinner";
 
+function formatRevealedWarning(revealedCount: number, totalCount: number): string {
+  if (revealedCount > 0) {
+    const verb = revealedCount === 1 ? "has" : "have";
+    return `Warning: ${revealedCount} of ${totalCount} Participants ${verb} already revealed their gift!`;
+  }
+  return "Nobody has revealed their gift yet.";
+}
+
 export interface ParticipantFormFields {
   readonly name: Validation.Field<string>;
   readonly email: Validation.Field<string>;
@@ -292,7 +300,7 @@ export function renderRemoveDrawnParticipantDialog<Msg>(
   const description =
     target !== null && affectedGiver !== null
       ? giverHadRevealed
-        ? `Removing ${target.name} revokes their Reveal Link and performs a Cycle Collapse. Only ${affectedGiver.name} will be reassigned and emailed an updated Secret Santa notice—heads up, ${affectedGiver.name} had already revealed their previous match.`
+        ? `Removing ${target.name} revokes their Reveal Link and performs a Cycle Collapse. Only ${affectedGiver.name} will be reassigned and emailed an updated Secret Santa notice—heads up, ${affectedGiver.name} had already revealed their previous Assignment.`
         : `Removing ${target.name} revokes their Reveal Link and performs a Cycle Collapse. Only ${affectedGiver.name} (who hasn’t revealed yet) will be reassigned and emailed an updated Secret Santa notice.`
       : target !== null
         ? `Removing ${target.name} revokes their Reveal Link and performs a Cycle Collapse affecting one existing giver.`
@@ -424,10 +432,7 @@ export function renderRedrawListDialog<Msg>(
     readonly onConfirm: Msg;
   },
 ) {
-  const revealedWarning =
-    options.revealedCount > 0
-      ? `Warning: ${options.revealedCount} of ${options.totalCount} ${options.revealedCount === 1 ? "Participant has" : "Participants have"} already revealed their gift!`
-      : "Nobody has revealed their gift yet.";
+  const revealedWarning = formatRevealedWarning(options.revealedCount, options.totalCount);
 
   return AlertDialog(h, {
     key: `redraw-list-dialog-${options.listId}`,
@@ -489,10 +494,7 @@ export function renderResetToDraftDialog<Msg>(
     readonly onConfirm: Msg;
   },
 ) {
-  const revealedWarning =
-    options.revealedCount > 0
-      ? `Warning: ${options.revealedCount} of ${options.totalCount} ${options.revealedCount === 1 ? "Participant has" : "Participants have"} already revealed their gift!`
-      : "Nobody has revealed their gift yet.";
+  const revealedWarning = formatRevealedWarning(options.revealedCount, options.totalCount);
 
   return AlertDialog(h, {
     key: `reset-to-draft-dialog-${options.listId}`,

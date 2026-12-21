@@ -219,6 +219,17 @@ describe("redisPubSubAdapter", () => {
     expect(received1).toHaveLength(1);
     expect(received2).toHaveLength(1);
 
+    // Custom domain realtime actions (delivery_updated, participant_revealed, list_updated) pass through RedisPubSubAdapter
+    await pubsub.publish("tasks:u1", { action: "delivery_updated", data: { v: 1, emailStatus: "sent" } });
+    await pubsub.publish("tasks:u1", { action: "participant_revealed", data: { v: 1, participantId: "p-1" } });
+    await pubsub.publish("tasks:u1", { action: "list_updated", data: { v: 1, reason: "cycle_splice" } });
+    expect(received1).toHaveLength(4);
+    expect(received2).toHaveLength(4);
+
+    // Malformed envelope (empty action) is still discarded cleanly
+    sub.emit("message", "myapp:pubsub:tasks:u1", JSON.stringify({ action: "", data: {} }));
+    expect(received1).toHaveLength(4);
+
     // First unsubscribe keeps Redis subscription active
     await unsub1();
     expect(bus.unsubscribeCalls).toEqual([]);

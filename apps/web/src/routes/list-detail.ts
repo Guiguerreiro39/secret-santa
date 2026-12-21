@@ -2,6 +2,7 @@ import * as Command from "@effect/ui/Command";
 import * as Component from "@effect/ui/Component";
 import * as Head from "@effect/ui/Head";
 import * as Html from "@effect/ui/html/Html";
+import * as Renderer from "@effect/ui/Renderer";
 import * as Router from "@effect/ui/Router";
 import * as Subscription from "@effect/ui/Subscription";
 import * as UiSchema from "@effect/ui/UiSchema";
@@ -101,6 +102,29 @@ import { Spinner } from "#shared/ui/spinner";
 const EditListValidation = Validation.make(LIST_DETAILS_VALIDATION_FIELDS, { mode: "onBlur" });
 
 const EditListFormRef = Html.ref("EditListDetailsForm", "form");
+const DraftHeadingRef = Html.ref("DraftDrawActionHeading", "h2");
+
+const FocusElementRef = Command.make(
+  "ListDetail.focusElement",
+  { args: { ref: Renderer.Ref } },
+  ({ ref }) =>
+    Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
+      Effect.tap((found) =>
+        Effect.sync(() => {
+          if (
+            Option.isSome(found) &&
+            typeof found.value === "object" &&
+            found.value !== null &&
+            "focus" in found.value &&
+            typeof (found.value as { focus?: unknown }).focus === "function"
+          ) {
+            (found.value as { focus: () => void }).focus();
+          }
+        }),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
 
 export const ListDetailProps = Schema.Struct({
   id: Schema.String,
@@ -134,6 +158,7 @@ export const ListDetailMessage = UiSchema.TaggedEnum({
   GateUnlocked: { list: SecretSantaListSchema },
   GateReportedMissing: {},
   DismissedCreatedBanner: {},
+  DismissedResetFeedback: {},
   ClickedCopyManageLink: {},
   CompletedCopyManageLink: { guard: ListRequestGuardSchema, copied: Schema.Boolean },
   SetEditDialogOpen: { open: Schema.Boolean },
@@ -235,6 +260,7 @@ function mapLiveEventToMessage(event: ListLiveEvent): ListDetailMessage {
     case "Reconnecting":
       return ListDetailMessage.LiveConnectionChanged({ status: "reconnecting" });
     case "Offline":
+    case "Disconnected":
       return ListDetailMessage.LiveConnectionChanged({ status: "offline" });
     case "Locked":
       return ListDetailMessage.LiveReportedLocked();
@@ -625,6 +651,8 @@ function resetUnlockedState(nextSeq: number) {
     drawing: false,
     drawError: Option.none<string>(),
     focusDrawnHeading: false,
+    resetFeedback: Option.none<string>(),
+    drawEpoch: 1,
     liveStatus: "idle" as const,
   };
 }
@@ -665,6 +693,8 @@ export const ListDetailRoutePageNoDeps = Html.component({
     drawing: Schema.Boolean,
     drawError: Schema.Option(Schema.String),
     focusDrawnHeading: Schema.Boolean,
+    resetFeedback: Schema.Option(Schema.String),
+    drawEpoch: Schema.Number,
     liveStatus: LiveConnectionStatusSchema,
   }),
   message: ListDetailMessage,
@@ -747,6 +777,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
         ...resetUnlockedState($.model.requestSeq + 1),
       }),
     DismissedCreatedBanner: ($) => $.evolve({ showCreatedBanner: false }),
+    DismissedResetFeedback: ($) => $.evolve({ resetFeedback: Option.none() }),
     ClickedCopyManageLink: ($) => {
       const path = AppRoute.ListDetail.href({ params: { id: $.model.listId } });
       const url = $.model.origin ? `${$.model.origin}${path}` : path;
@@ -825,6 +856,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
       }
       return $.evolve({
         list,
+        refreshSeq: $.model.refreshSeq + 1,
         editDialogOpen: false,
         editSubmitting: false,
         editError: Option.none(),
@@ -946,9 +978,11 @@ export const ListDetailRoutePageNoDeps = Html.component({
       }
       return $.evolve({
         list,
+        refreshSeq: $.model.refreshSeq + 1,
         drawing: false,
         drawDialogOpen: false,
         drawError: Option.none(),
+        resetFeedback: Option.none(),
         focusDrawnHeading: true,
       });
     },
@@ -971,11 +1005,21 @@ export const ListDetailRoutePageNoDeps = Html.component({
       if ($.model.status !== "unlocked" || list.id !== $.model.listId) {
         return $.model;
       }
-      return $.evolve({
+      const transitionedToDraft = $.model.list?.status === "drawn" && list.status === "draft";
+      const next = $.evolve({
         list,
+        refreshSeq: $.model.refreshSeq + 1,
         editForm: initEditFormFromList(list),
         focusDrawnHeading: false,
+        ...(transitionedToDraft
+          ? {
+              resetFeedback: Option.some(
+                "Secret Santa List reset to Draft. All prior Assignments and Reveal Links were revoked—edit your roster and draw again whenever you’re ready.",
+              ),
+            }
+          : {}),
       });
+      return transitionedToDraft ? next.run(FocusElementRef.make({ ref: DraftHeadingRef })) : next;
     },
     LiveConnectionChanged: ($, { status }) => {
       if ($.model.status !== "unlocked") {
@@ -989,6 +1033,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
       }
       return $.evolve({
         list,
+        refreshSeq: $.model.refreshSeq + 1,
         liveStatus: "live",
       });
     },
@@ -1001,6 +1046,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
       }
       return $.evolve({
         liveStatus: "live",
+        refreshSeq: $.model.refreshSeq + 1,
         list: {
           ...$.model.list,
           participants: $.model.list.participants.map((p) =>
@@ -1025,6 +1071,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
       }
       return $.evolve({
         liveStatus: "live",
+        refreshSeq: $.model.refreshSeq + 1,
         list: {
           ...$.model.list,
           participants: $.model.list.participants.map((p) =>
@@ -1046,6 +1093,10 @@ export const ListDetailRoutePageNoDeps = Html.component({
         return $.model;
       }
       if (reason === "list_deleted") {
+        // Ignore self-triggered delete broadcast so DeleteCurrentList finishes navigating Home.
+        if ($.model.deleting) {
+          return $.model;
+        }
         return $.evolve({
           status: "not_found",
           ...resetUnlockedState($.model.requestSeq + 1),
@@ -1055,6 +1106,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
       return $.evolve({
         liveStatus: "live",
         refreshSeq: nextRefreshSeq,
+        ...(reason === "redraw" ? { drawEpoch: $.model.drawEpoch + 1 } : {}),
       }).run(RefreshListSnapshot.make({ guard: { seq: nextRefreshSeq, listId } }));
     },
     LiveReportedLocked: ($) =>
@@ -1102,6 +1154,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
         return $.model;
       }
       return $.evolve({
+        refreshSeq: $.model.refreshSeq + 1,
         list: {
           ...$.model.list,
           participants: [...$.model.list.participants, participant],
@@ -1113,6 +1166,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
         return $.model;
       }
       return $.evolve({
+        refreshSeq: $.model.refreshSeq + 1,
         list: {
           ...$.model.list,
           participants: $.model.list.participants.map((existing) =>
@@ -1126,6 +1180,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
         return $.model;
       }
       return $.evolve({
+        refreshSeq: $.model.refreshSeq + 1,
         list: {
           ...$.model.list,
           participants: $.model.list.participants.filter(
@@ -1354,10 +1409,12 @@ export const ListDetailRoutePageNoDeps = Html.component({
                           : model.liveStatus === "reconnecting"
                             ? Badge(h, { variant: "tertiary" })
                                 .attr("data-testid", "live-status-pill")
+                                .attr("role", "status")
                                 .children("Reconnecting…")
                             : model.liveStatus === "offline"
                               ? Badge(h, { variant: "outline" })
                                   .attr("data-testid", "live-status-pill")
+                                  .attr("role", "status")
                                   .children("Offline")
                               : undefined,
                       ),
@@ -1589,6 +1646,26 @@ export const ListDetailRoutePageNoDeps = Html.component({
               // Draft Draw CTA Bar OR Drawn Assignments Workspace
               list.status === "draft"
                 ? h.div.class("space-y-8").children(
+                    Option.isSome(model.resetFeedback)
+                      ? h.div
+                          .attr("data-testid", "reset-feedback-banner")
+                          .attr("role", "status")
+                          .attr("aria-live", "polite")
+                          .class(
+                            "flex items-start justify-between gap-3 rounded-xl border border-tertiary/45 bg-tertiary-container px-4 py-3 text-body-sm text-on-tertiary-container",
+                          )
+                          .children(
+                            h.p.class("text-pretty").children(model.resetFeedback.value),
+                            h.button
+                              .attr("type", "button")
+                              .attr("aria-label", "Dismiss reset notice")
+                              .on("click", ListDetailMessage.DismissedResetFeedback())
+                              .class(
+                                "inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-on-tertiary-container/80 hover:bg-surface-container-lowest/20 hover:text-on-tertiary-container focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/35 cursor-pointer",
+                              )
+                              .children(Icon(h, X, { className: "size-4" })),
+                          )
+                      : undefined,
                     h.section
                       .attr("data-testid", "draw-action-bar")
                       .class(
@@ -1601,7 +1678,11 @@ export const ListDetailRoutePageNoDeps = Html.component({
                             .children(
                               Icon(h, Sparkles, { className: "size-4 shrink-0" }),
                               h.h2
-                                .class("font-display text-title-md text-foreground")
+                                .ref(DraftHeadingRef)
+                                .attr("tabindex", "-1")
+                                .class(
+                                  "font-display text-title-md text-foreground rounded-lg focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/35",
+                                )
                                 .children("Ready to Draw Names?"),
                             ),
                           h.p
@@ -1698,7 +1779,7 @@ export const ListDetailRoutePageNoDeps = Html.component({
                     }),
                   )
                 : DrawnAssignmentsSection(h, {
-                    key: `drawn-assignments-${list.id}`,
+                    key: `drawn-assignments-${list.id}-${model.drawEpoch}`,
                     props: {
                       listId: list.id,
                       participants: list.participants,

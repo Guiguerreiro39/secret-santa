@@ -250,6 +250,15 @@ export const DrawnAssignmentsMessage = UiSchema.TaggedEnum({
 });
 type DrawnAssignmentsMessage = typeof DrawnAssignmentsMessage.Type;
 
+const CLOSED_DIALOGS = {
+  addDialogOpen: false,
+  editingParticipantId: null as string | null,
+  removingParticipantId: null as string | null,
+  minParticipantsTargetId: null as string | null,
+  redrawDialogOpen: false,
+  resetDialogOpen: false,
+};
+
 function initBlankParticipantForm() {
   return ParticipantValidation.init({ name: "", email: "", giftHint: "" });
 }
@@ -1177,18 +1186,10 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         return $.model;
       }
       return $.evolve({
+        ...(open ? CLOSED_DIALOGS : {}),
         addDialogOpen: open,
         addError: Option.none(),
-        ...(open
-          ? {
-              addForm: initBlankParticipantForm(),
-              editingParticipantId: null,
-              removingParticipantId: null,
-              minParticipantsTargetId: null,
-              redrawDialogOpen: false,
-              resetDialogOpen: false,
-            }
-          : {}),
+        ...(open ? { addForm: initBlankParticipantForm() } : {}),
       });
     },
     ChangedAddName: ($, { value }) =>
@@ -1243,7 +1244,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
       const feedback =
         affectedGiver !== null
           ? affectedGiver.wasRevealed
-            ? `Cycle Splice complete! ${participant.name} joined the exchange. Only ${affectedGiver.name} was reassigned—heads up, they had already revealed their previous match, so we’ve emailed them an updated Secret Santa notice.`
+            ? `Cycle Splice complete! ${participant.name} joined the exchange. Only ${affectedGiver.name} was reassigned—heads up, they had already revealed their previous Assignment, so we’ve emailed them an updated Secret Santa notice.`
             : `Cycle Splice complete! ${participant.name} joined the exchange. Only ${affectedGiver.name} (who hadn’t revealed yet) was reassigned, and both received fresh Reveal Links.`
           : `${participant.name} joined the exchange via Cycle Splice.`;
 
@@ -1252,6 +1253,17 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         addSubmitting: false,
         addError: Option.none(),
         addForm: initBlankParticipantForm(),
+        // Re-mask affected giver behind Spoiler Shield and clear stale copied-link badge.
+        ...(affectedGiver !== null
+          ? {
+              revealedParticipantIds: $.model.revealedParticipantIds.filter(
+                (id) => id !== affectedGiver.id,
+              ),
+              ...($.model.copiedParticipantId === affectedGiver.id
+                ? { copiedParticipantId: null }
+                : {}),
+            }
+          : {}),
         mutationFeedback: Option.some(feedback),
       }).emit(DrawnAssignmentsEvents.RefreshRequested());
     },
@@ -1273,14 +1285,10 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
     },
     RequestedEditParticipant: ($, { participant }) =>
       $.evolve({
+        ...CLOSED_DIALOGS,
         editingParticipantId: participant.id,
         editForm: initEditParticipantForm(participant),
         editError: Option.none(),
-        addDialogOpen: false,
-        removingParticipantId: null,
-        minParticipantsTargetId: null,
-        redrawDialogOpen: false,
-        resetDialogOpen: false,
       }),
     ClosedEditDialog: ($) => {
       if ($.model.editSubmitting) {
@@ -1354,6 +1362,9 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         editingParticipantId: null,
         editSubmitting: false,
         editError: Option.none(),
+        ...(emailRotated && $.model.copiedParticipantId === participant.id
+          ? { copiedParticipantId: null }
+          : {}),
         mutationFeedback: Option.some(feedback),
       }).emit(DrawnAssignmentsEvents.RefreshRequested());
     },
@@ -1376,23 +1387,15 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
     RequestedRemoveParticipant: ($, { participantId }) => {
       if ($.props.participants.length <= MIN_PARTICIPANTS_TO_DRAW) {
         return $.evolve({
+          ...CLOSED_DIALOGS,
           minParticipantsTargetId: participantId,
-          removingParticipantId: null,
           removeError: Option.none(),
-          addDialogOpen: false,
-          editingParticipantId: null,
-          redrawDialogOpen: false,
-          resetDialogOpen: false,
         });
       }
       return $.evolve({
+        ...CLOSED_DIALOGS,
         removingParticipantId: participantId,
-        minParticipantsTargetId: null,
         removeError: Option.none(),
-        addDialogOpen: false,
-        editingParticipantId: null,
-        redrawDialogOpen: false,
-        resetDialogOpen: false,
       });
     },
     ClosedRemoveDialog: ($) => {
@@ -1449,7 +1452,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
       const feedback =
         affectedGiver !== null
           ? affectedGiver.wasRevealed
-            ? `Cycle Collapse complete! ${removedName} was removed. Only ${affectedGiver.name} was reassigned—heads up, they had already revealed their previous match, so we’ve emailed them an updated Secret Santa notice.`
+            ? `Cycle Collapse complete! ${removedName} was removed. Only ${affectedGiver.name} was reassigned—heads up, they had already revealed their previous Assignment, so we’ve emailed them an updated Secret Santa notice.`
             : `Cycle Collapse complete! ${removedName} was removed. Only ${affectedGiver.name} (who hadn’t revealed yet) was reassigned and emailed an updated Reveal Link.`
           : `${removedName} was removed from the exchange.`;
 
@@ -1458,10 +1461,16 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         removing: false,
         removeError: Option.none(),
         revealedParticipantIds: $.model.revealedParticipantIds.filter(
-          (id) => id !== deletedParticipantId,
+          (id) => id !== deletedParticipantId && id !== affectedGiver?.id,
         ),
+        ...($.model.copiedParticipantId === deletedParticipantId ||
+        $.model.copiedParticipantId === affectedGiver?.id
+          ? { copiedParticipantId: null }
+          : {}),
         mutationFeedback: Option.some(feedback),
-      }).emit(DrawnAssignmentsEvents.RefreshRequested());
+      })
+        .emit(DrawnAssignmentsEvents.RefreshRequested())
+        .run(FocusDrawnHeading.make({ ref: DrawnHeadingRef }));
     },
     FailedRemoveParticipant: ($, { guard, code, message }) => {
       if (!isMatchingListGuard($.model.collapseSeq, $.props.listId, guard)) {
@@ -1485,17 +1494,9 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         return $.model;
       }
       return $.evolve({
+        ...(open ? CLOSED_DIALOGS : {}),
         redrawDialogOpen: open,
         redrawError: Option.none(),
-        ...(open
-          ? {
-              addDialogOpen: false,
-              editingParticipantId: null,
-              removingParticipantId: null,
-              minParticipantsTargetId: null,
-              resetDialogOpen: false,
-            }
-          : {}),
       });
     },
     ConfirmedRedrawList: ($) => {
@@ -1519,6 +1520,7 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         redrawError: Option.none(),
         revealAllPairings: false,
         revealedParticipantIds: [],
+        copiedParticipantId: null,
         mutationFeedback: Option.some(
           `Redraw complete! All ${list.participants.length} Participants have fresh Assignments, all previous Reveal Links are revoked, and updated notices are on their way.`,
         ),
@@ -1538,17 +1540,9 @@ export const DrawnAssignmentsSectionNoDeps = Html.component({
         return $.model;
       }
       return $.evolve({
+        ...(open ? CLOSED_DIALOGS : {}),
         resetDialogOpen: open,
         resetError: Option.none(),
-        ...(open
-          ? {
-              addDialogOpen: false,
-              editingParticipantId: null,
-              removingParticipantId: null,
-              minParticipantsTargetId: null,
-              redrawDialogOpen: false,
-            }
-          : {}),
       });
     },
     ConfirmedResetList: ($) => {

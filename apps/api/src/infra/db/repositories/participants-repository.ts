@@ -7,9 +7,10 @@ import type {
 import type { AppDatabase } from "@/infra/db/client";
 import { and, asc, eq } from "drizzle-orm";
 
-import { ConflictError } from "@/core/errors";
+import { AppError, ConflictError, NotFoundError } from "@/core/errors";
 import { normalizeDbError } from "@/infra/db/errors";
 import { participants } from "@/infra/db/schema/participants";
+import { secretSantaLists } from "@/infra/db/schema/secret-santa-lists";
 
 const PARTICIPANTS_EMAIL_UNIQUE_INDEX = "participants_list_id_email_idx";
 
@@ -28,6 +29,10 @@ function extractConstraintName(err: unknown): string | undefined {
 }
 
 export function mapParticipantDbError(err: unknown): unknown {
+  // Never rewrite domain AppErrors (such as LIST_NOT_DRAWN or PARTICIPANT_ALREADY_ASSIGNED).
+  if (err instanceof AppError) {
+    return err;
+  }
   const normalized = normalizeDbError(err);
   if (normalized instanceof ConflictError) {
     const constraint = extractConstraintName(err);
@@ -39,6 +44,26 @@ export function mapParticipantDbError(err: unknown): unknown {
     }
   }
   return normalized;
+}
+
+type DbTransaction = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
+
+async function requireDraftList(tx: DbTransaction, listId: string): Promise<void> {
+  const [list] = await tx
+    .select({ id: secretSantaLists.id, status: secretSantaLists.status })
+    .from(secretSantaLists)
+    .where(eq(secretSantaLists.id, listId))
+    .for("update")
+    .limit(1);
+
+  if (!list) {
+    throw new NotFoundError("Secret Santa List not found");
+  }
+  if (list.status !== "draft") {
+    throw new ConflictError("This Secret Santa List has already been drawn.", {
+      code: "LIST_ALREADY_DRAWN",
+    });
+  }
 }
 
 export class DrizzleParticipantsRepository implements ParticipantsRepositoryPort {
@@ -64,17 +89,20 @@ export class DrizzleParticipantsRepository implements ParticipantsRepositoryPort
 
   async create(input: CreateParticipantInput): Promise<ParticipantRecord> {
     try {
-      const [created] = await this.db
-        .insert(participants)
-        .values({
-          listId: input.listId,
-          name: input.name,
-          email: input.email.trim().toLowerCase(),
-          giftHint: input.giftHint ?? null,
-        })
-        .returning();
+      return await this.db.transaction(async (tx) => {
+        await requireDraftList(tx, input.listId);
+        const [created] = await tx
+          .insert(participants)
+          .values({
+            listId: input.listId,
+            name: input.name,
+            email: input.email.trim().toLowerCase(),
+            giftHint: input.giftHint ?? null,
+          })
+          .returning();
 
-      return created;
+        return created;
+      });
     }
     catch (err) {
       throw mapParticipantDbError(err);
@@ -101,13 +129,16 @@ export class DrizzleParticipantsRepository implements ParticipantsRepositoryPort
     }
 
     try {
-      const [updated] = await this.db
-        .update(participants)
-        .set(updates)
-        .where(and(eq(participants.listId, listId), eq(participants.id, participantId)))
-        .returning();
+      return await this.db.transaction(async (tx) => {
+        await requireDraftList(tx, listId);
+        const [updated] = await tx
+          .update(participants)
+          .set(updates)
+          .where(and(eq(participants.listId, listId), eq(participants.id, participantId)))
+          .returning();
 
-      return updated ?? null;
+        return updated ?? null;
+      });
     }
     catch (err) {
       throw mapParticipantDbError(err);
@@ -115,11 +146,19 @@ export class DrizzleParticipantsRepository implements ParticipantsRepositoryPort
   }
 
   async delete(listId: string, participantId: string): Promise<boolean> {
-    const deleted = await this.db
-      .delete(participants)
-      .where(and(eq(participants.listId, listId), eq(participants.id, participantId)))
-      .returning({ id: participants.id });
+    try {
+      return await this.db.transaction(async (tx) => {
+        await requireDraftList(tx, listId);
+        const deleted = await tx
+          .delete(participants)
+          .where(and(eq(participants.listId, listId), eq(participants.id, participantId)))
+          .returning({ id: participants.id });
 
-    return deleted.length > 0;
+        return deleted.length > 0;
+      });
+    }
+    catch (err) {
+      throw mapParticipantDbError(err);
+    }
   }
 }

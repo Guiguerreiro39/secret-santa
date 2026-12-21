@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { type SecretSantaList, SecretSantaListSchema } from "#shared/api/client";
+import { SchemaDecodeError } from "#shared/api/errors";
 import { ApiHttpClient } from "#shared/api/http-client";
 import {
   createResilientSseStream,
@@ -12,6 +13,7 @@ import {
   type SseStreamItem,
 } from "#shared/api/sse";
 import { UnauthorizedHandler } from "#shared/api/unauthorized-handler";
+import { reportDomainOrDefectError } from "#shared/observability/error-reporting";
 
 const InitEventDataSchema = Schema.Struct({
   v: Schema.Literal(1),
@@ -65,6 +67,7 @@ export type ListLiveEvent =
     }
   | { readonly _tag: "Reconnecting"; readonly attempt: number }
   | { readonly _tag: "Offline" }
+  | { readonly _tag: "Disconnected" }
   | { readonly _tag: "Locked" }
   | { readonly _tag: "NotFound" };
 
@@ -81,64 +84,97 @@ function parseJsonSafe(raw: string): Option.Option<unknown> {
   }
 }
 
-export function decodeListLiveSseItem(item: SseStreamItem): Option.Option<ListLiveEvent> {
+export type DecodedListLiveSseResult =
+  | { readonly _tag: "Emit"; readonly event: ListLiveEvent }
+  | { readonly _tag: "Ignore" }
+  | { readonly _tag: "Malformed"; readonly eventName: string; readonly reason: string };
+
+export function decodeListLiveSseItem(item: SseStreamItem): DecodedListLiveSseResult {
   switch (item._tag) {
     case "Connecting":
-      return Option.some({ _tag: "Connecting", attempt: item.attempt });
+      return { _tag: "Emit", event: { _tag: "Connecting", attempt: item.attempt } };
     case "Reconnecting":
-      return Option.some({ _tag: "Reconnecting", attempt: item.attempt });
+      return { _tag: "Emit", event: { _tag: "Reconnecting", attempt: item.attempt } };
     case "Offline":
-      return Option.some({ _tag: "Offline" });
+      return { _tag: "Emit", event: { _tag: "Offline" } };
     case "FatalError":
       if (item.error._tag === "UnauthorizedError") {
-        return Option.some({ _tag: "Locked" });
+        return { _tag: "Emit", event: { _tag: "Locked" } };
       }
       if (item.error._tag === "NotFoundError") {
-        return Option.some({ _tag: "NotFound" });
+        return { _tag: "Emit", event: { _tag: "NotFound" } };
       }
-      return Option.none();
+      return { _tag: "Emit", event: { _tag: "Disconnected" } };
     case "Event": {
       const eventName = item.event.event;
       if (eventName === "ping") {
-        return Option.none();
+        return { _tag: "Ignore" };
       }
+      if (
+        eventName !== "init" &&
+        eventName !== "delivery_updated" &&
+        eventName !== "participant_revealed" &&
+        eventName !== "list_updated"
+      ) {
+        return { _tag: "Ignore" };
+      }
+
       const parsed = parseJsonSafe(item.event.data);
       if (Option.isNone(parsed)) {
-        return Option.none();
+        return { _tag: "Malformed", eventName, reason: "Invalid JSON payload" };
       }
 
       if (eventName === "init") {
-        return Option.map(decodeInit(parsed.value), ({ list }) => ({
-          _tag: "Connected" as const,
-          list,
-        }));
+        const decoded = decodeInit(parsed.value);
+        return Option.isSome(decoded)
+          ? { _tag: "Emit", event: { _tag: "Connected", list: decoded.value.list } }
+          : { _tag: "Malformed", eventName, reason: "Schema mismatch on init payload" };
       }
       if (eventName === "delivery_updated") {
-        return Option.map(decodeDeliveryUpdated(parsed.value), (payload) => ({
-          _tag: "DeliveryUpdated" as const,
-          listId: payload.listId,
-          participantId: payload.participantId,
-          emailStatus: payload.emailStatus,
-          lastEmailSentAt: payload.lastEmailSentAt,
-          lastEmailError: payload.lastEmailError,
-        }));
+        const decoded = decodeDeliveryUpdated(parsed.value);
+        return Option.isSome(decoded)
+          ? {
+              _tag: "Emit",
+              event: {
+                _tag: "DeliveryUpdated",
+                listId: decoded.value.listId,
+                participantId: decoded.value.participantId,
+                emailStatus: decoded.value.emailStatus,
+                lastEmailSentAt: decoded.value.lastEmailSentAt,
+                lastEmailError: decoded.value.lastEmailError,
+              },
+            }
+          : { _tag: "Malformed", eventName, reason: "Schema mismatch on delivery_updated payload" };
       }
       if (eventName === "participant_revealed") {
-        return Option.map(decodeParticipantRevealed(parsed.value), (payload) => ({
-          _tag: "ParticipantRevealed" as const,
-          listId: payload.listId,
-          participantId: payload.participantId,
-          revealedAt: payload.revealedAt,
-        }));
+        const decoded = decodeParticipantRevealed(parsed.value);
+        return Option.isSome(decoded)
+          ? {
+              _tag: "Emit",
+              event: {
+                _tag: "ParticipantRevealed",
+                listId: decoded.value.listId,
+                participantId: decoded.value.participantId,
+                revealedAt: decoded.value.revealedAt,
+              },
+            }
+          : {
+              _tag: "Malformed",
+              eventName,
+              reason: "Schema mismatch on participant_revealed payload",
+            };
       }
-      if (eventName === "list_updated") {
-        return Option.map(decodeListUpdated(parsed.value), (payload) => ({
-          _tag: "ListUpdated" as const,
-          listId: payload.listId,
-          reason: payload.reason,
-        }));
-      }
-      return Option.none();
+      const decoded = decodeListUpdated(parsed.value);
+      return Option.isSome(decoded)
+        ? {
+            _tag: "Emit",
+            event: {
+              _tag: "ListUpdated",
+              listId: decoded.value.listId,
+              reason: decoded.value.reason,
+            },
+          }
+        : { _tag: "Malformed", eventName, reason: "Schema mismatch on list_updated payload" };
     }
   }
 }
@@ -179,7 +215,23 @@ export class ListLiveStream extends Context.Service<ListLiveStream, ListLiveStre
             }).pipe(
               Stream.flatMap((item) => {
                 const decoded = decodeListLiveSseItem(item);
-                return Option.isSome(decoded) ? Stream.succeed(decoded.value) : Stream.empty;
+                if (decoded._tag === "Emit") {
+                  return Stream.succeed(decoded.event);
+                }
+                if (decoded._tag === "Malformed") {
+                  return Stream.fromEffect(
+                    reportDomainOrDefectError(
+                      new SchemaDecodeError({
+                        path: `/api/v1/lists/${listId}/live`,
+                        cause: new Error(
+                          `Malformed SSE ${decoded.eventName} frame: ${decoded.reason}`,
+                        ),
+                      }),
+                      { operation: `SSE /api/v1/lists/:id/live (${decoded.eventName})` },
+                    ),
+                  ).pipe(Stream.flatMap(() => Stream.empty));
+                }
+                return Stream.empty;
               }),
               Stream.provide(depsLayer),
             ),

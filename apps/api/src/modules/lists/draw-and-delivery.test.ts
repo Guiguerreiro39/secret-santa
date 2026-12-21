@@ -197,6 +197,7 @@ describe("draw engine, async EmailPort delivery, reveal links & resend endpoints
       expect(job.name).toBe(SEND_REVEAL_INVITE_JOB.name);
       const data = job.data as Record<string, unknown>;
       expect(Object.keys(data).sort()).toEqual([
+        "assignmentId",
         "deliveryVersion",
         "listId",
         "noticeType",

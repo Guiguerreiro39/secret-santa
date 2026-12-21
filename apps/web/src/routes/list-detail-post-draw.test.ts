@@ -350,7 +350,7 @@ describe("ListDetailRoutePage Post-Draw Mutations & Live SSE", () => {
           yield* play
             .expect(
               Locator.text(
-                "Only Sofia will be reassigned and emailed an updated Secret Santa notice—heads up, Sofia had already revealed their previous match",
+                "Only Sofia will be reassigned and emailed an updated Secret Santa notice—heads up, Sofia had already revealed their previous Assignment",
               ),
             )
             .toExist();
@@ -435,7 +435,7 @@ describe("ListDetailRoutePage Post-Draw Mutations & Live SSE", () => {
           yield* play.click(HtmlLocator.role("button", { name: "Redraw All" }));
           yield* TestHost.settle;
           yield* play
-            .expect(Locator.text("Warning: 1 of 3 Participant has already revealed their gift!"))
+            .expect(Locator.text("Warning: 1 of 3 Participants has already revealed their gift!"))
             .toExist();
           yield* play.click(HtmlLocator.role("button", { name: "Confirm Redraw All" }));
           yield* TestHost.settle;
@@ -465,6 +465,13 @@ describe("ListDetailRoutePage Post-Draw Mutations & Live SSE", () => {
           expect(resetCount).toBe(1);
           yield* play.expect(Locator.testId("draw-action-bar")).toExist();
           yield* play.expect(Locator.testId("drawn-assignments-section")).toBeAbsent();
+          yield* play
+            .expect(
+              Locator.text("Secret Santa List reset to Draft.").pipe(
+                Locator.inside(Locator.testId("reset-feedback-banner")),
+              ),
+            )
+            .toExist();
         }).pipe(
           Effect.scoped,
           Effect.provide(makeAppTestLayer({ url: "/lists/list-min-three", httpClient: fakeHttp })),
@@ -538,6 +545,15 @@ describe("ListDetailRoutePage Post-Draw Mutations & Live SSE", () => {
           });
           yield* TestHost.settle;
           yield* play.expect(Locator.text("Revealed").pipe(Locator.inside(mateusRow))).toExist();
+
+          // Push list_updated SSE event -> refreshes list snapshot cleanly
+          yield* sseA.pushEvent("list_updated", {
+            v: 1,
+            listId: "list-sse-a",
+            reason: "participant_updated",
+          });
+          yield* TestHost.settle;
+          yield* play.expect(Locator.testId("live-status-pill")).toHaveText("Live");
 
           // Route transition List A -> List B interrupts & closes List A's SSE stream cleanly!
           const router = yield* Router.Router;

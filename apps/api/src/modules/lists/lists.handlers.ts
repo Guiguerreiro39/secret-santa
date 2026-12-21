@@ -327,9 +327,23 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     return c.body(null, 204);
   };
 
+  const buildCycleAssignments = (roster: readonly ParticipantRecord[]) => {
+    const edges = drawCycle(roster.map(p => p.id));
+    return edges.map((edge) => {
+      const generated = deps.revealTokenCrypto.generateToken();
+      return {
+        giverId: edge.giverId,
+        recipientId: edge.recipientId,
+        revealTokenHash: generated.tokenHash,
+        revealTokenEncrypted: generated.tokenEncrypted,
+      };
+    });
+  };
+
   const enqueueRevealInvites = async (
     listId: string,
     targets: ReadonlyArray<{
+      readonly assignmentId: string;
       readonly giverId: string;
       readonly deliveryVersion: number;
       readonly noticeType: "initial" | "updated";
@@ -338,7 +352,11 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i]!;
       try {
+        if (deps.shutdownSignal?.aborted) {
+          throw new Error("Server is shutting down before invite could be enqueued");
+        }
         await deps.queue.enqueue(SEND_REVEAL_INVITE_JOB, {
+          assignmentId: target.assignmentId,
           listId,
           participantId: target.giverId,
           deliveryVersion: target.deliveryVersion,
@@ -351,6 +369,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
         for (let j = i; j < targets.length; j++) {
           const stranded = targets[j]!;
           await deps.assignmentsRepo.completeDeliveryOptimistic({
+            assignmentId: stranded.assignmentId,
             listId,
             participantId: stranded.giverId,
             deliveryVersion: stranded.deliveryVersion,
@@ -361,6 +380,24 @@ export function createListsHandlers(deps: ListsModuleDeps) {
         }
         throw err;
       }
+    }
+  };
+
+  const enqueueAndBroadcast = async (
+    listId: string,
+    reason: ListUpdatedReason,
+    targets: ReadonlyArray<{
+      readonly assignmentId: string;
+      readonly giverId: string;
+      readonly deliveryVersion: number;
+      readonly noticeType: "initial" | "updated";
+    }>,
+  ): Promise<void> => {
+    try {
+      await enqueueRevealInvites(listId, targets);
+    }
+    finally {
+      await publishListUpdated(listId, reason).catch(() => {});
     }
   };
 
@@ -376,25 +413,19 @@ export function createListsHandlers(deps: ListsModuleDeps) {
 
     const result = await deps.assignmentsRepo.drawList({
       listId: list.id,
-      buildAssignments: (roster) => {
-        const edges = drawCycle(roster.map(p => p.id));
-        return edges.map((edge) => {
-          const generated = deps.revealTokenCrypto.generateToken();
-          return {
-            giverId: edge.giverId,
-            recipientId: edge.recipientId,
-            revealTokenHash: generated.tokenHash,
-            revealTokenEncrypted: generated.tokenEncrypted,
-          };
-        });
-      },
+      buildAssignments: buildCycleAssignments,
     });
 
-    await enqueueRevealInvites(
+    await enqueueAndBroadcast(
       result.list.id,
-      result.assignments.map(a => ({ giverId: a.giverId, deliveryVersion: a.deliveryVersion, noticeType: "initial" as const })),
+      "draw",
+      result.assignments.map(a => ({
+        assignmentId: a.id,
+        giverId: a.giverId,
+        deliveryVersion: a.deliveryVersion,
+        noticeType: "initial" as const,
+      })),
     );
-    await publishListUpdated(result.list.id, "draw");
 
     c.header("Cache-Control", "private, no-store");
     return c.json(toPublicList(result.list, result.participants, result.assignments), 200);
@@ -412,25 +443,19 @@ export function createListsHandlers(deps: ListsModuleDeps) {
 
     const result = await deps.assignmentsRepo.redrawList({
       listId: list.id,
-      buildAssignments: (roster) => {
-        const edges = drawCycle(roster.map(p => p.id));
-        return edges.map((edge) => {
-          const generated = deps.revealTokenCrypto.generateToken();
-          return {
-            giverId: edge.giverId,
-            recipientId: edge.recipientId,
-            revealTokenHash: generated.tokenHash,
-            revealTokenEncrypted: generated.tokenEncrypted,
-          };
-        });
-      },
+      buildAssignments: buildCycleAssignments,
     });
 
-    await enqueueRevealInvites(
+    await enqueueAndBroadcast(
       result.list.id,
-      result.assignments.map(a => ({ giverId: a.giverId, deliveryVersion: a.deliveryVersion, noticeType: "updated" as const })),
+      "redraw",
+      result.assignments.map(a => ({
+        assignmentId: a.id,
+        giverId: a.giverId,
+        deliveryVersion: a.deliveryVersion,
+        noticeType: "updated" as const,
+      })),
     );
-    await publishListUpdated(result.list.id, "redraw");
 
     c.header("Cache-Control", "private, no-store");
     return c.json(toPublicList(result.list, result.participants, result.assignments), 200);
@@ -465,12 +490,17 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       cooldownMs: RESEND_COOLDOWN_MS,
     });
 
-    await enqueueRevealInvites(
-      list.id,
-      prepared.queued.map(a => ({ giverId: a.giverId, deliveryVersion: a.deliveryVersion, noticeType: "initial" as const })),
-    );
     if (prepared.queued.length > 0) {
-      await publishListUpdated(list.id, "resend_queued");
+      await enqueueAndBroadcast(
+        list.id,
+        "resend_queued",
+        prepared.queued.map(a => ({
+          assignmentId: a.id,
+          giverId: a.giverId,
+          deliveryVersion: a.deliveryVersion,
+          noticeType: "initial" as const,
+        })),
+      );
     }
 
     c.header("Cache-Control", "private, no-store");
@@ -514,19 +544,20 @@ export function createListsHandlers(deps: ListsModuleDeps) {
         },
       });
 
-      await enqueueRevealInvites(list.id, [
+      await enqueueAndBroadcast(list.id, "cycle_splice", [
         {
+          assignmentId: spliced.newAssignment.id,
           giverId: spliced.newAssignment.giverId,
           deliveryVersion: spliced.newAssignment.deliveryVersion,
           noticeType: "initial",
         },
         {
+          assignmentId: spliced.affectedGiverAssignment.id,
           giverId: spliced.affectedGiverAssignment.giverId,
           deliveryVersion: spliced.affectedGiverAssignment.deliveryVersion,
           noticeType: "updated",
         },
       ]);
-      await publishListUpdated(list.id, "cycle_splice");
 
       const namesById = new Map<string, string>(spliced.participants.map(p => [p.id, p.name]));
 
@@ -580,18 +611,18 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       });
 
       if (result.emailRotated && result.assignment) {
-        await enqueueRevealInvites(list.id, [
+        await enqueueAndBroadcast(list.id, "participant_email_updated", [
           {
+            assignmentId: result.assignment.id,
             giverId: result.assignment.giverId,
             deliveryVersion: result.assignment.deliveryVersion,
             noticeType: "initial",
           },
         ]);
       }
-      await publishListUpdated(
-        list.id,
-        result.emailRotated ? "participant_email_updated" : "participant_updated",
-      );
+      else {
+        await publishListUpdated(list.id, "participant_updated");
+      }
 
       const namesById = new Map<string, string>(result.participants.map(p => [p.id, p.name]));
 
@@ -640,14 +671,14 @@ export function createListsHandlers(deps: ListsModuleDeps) {
         },
       });
 
-      await enqueueRevealInvites(list.id, [
+      await enqueueAndBroadcast(list.id, "cycle_collapse", [
         {
+          assignmentId: collapsed.affectedGiverAssignment.id,
           giverId: collapsed.affectedGiverAssignment.giverId,
           deliveryVersion: collapsed.affectedGiverAssignment.deliveryVersion,
           noticeType: "updated",
         },
       ]);
-      await publishListUpdated(list.id, "cycle_collapse");
 
       c.header("Cache-Control", "private, no-store");
       return c.json(
@@ -695,14 +726,14 @@ export function createListsHandlers(deps: ListsModuleDeps) {
       );
     }
 
-    await enqueueRevealInvites(list.id, [
+    await enqueueAndBroadcast(list.id, "resend_queued", [
       {
+        assignmentId: prepared.assignment.id,
         giverId: prepared.assignment.giverId,
         deliveryVersion: prepared.assignment.deliveryVersion,
         noticeType: "initial",
       },
     ]);
-    await publishListUpdated(list.id, "resend_queued");
 
     const participants = await participantsService.listForList(list.id);
     const participant = participants.find(p => p.id === participantId);
@@ -745,6 +776,7 @@ export function createListsHandlers(deps: ListsModuleDeps) {
     const { id } = c.req.valid("param");
     const list = await requireResolvedList(c, id);
 
+    c.header("Cache-Control", "private, no-store");
     c.header("X-Accel-Buffering", "no");
 
     const response = await createEventStream({

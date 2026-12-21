@@ -6,6 +6,7 @@ import type {
   CompleteDeliveryInput,
   DrawListInput,
   DrawListResult,
+  GeneratedTokenPair,
   MarkRevealedResult,
   PrepareBulkResendInput,
   PrepareBulkResendResult,
@@ -62,6 +63,20 @@ function computeCooldownRemainingSeconds(
   }
 
   return Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000));
+}
+
+function buildRotatedAssignmentPatch(token: GeneratedTokenPair, now: Date) {
+  return {
+    revealTokenHash: token.tokenHash,
+    revealTokenEncrypted: token.tokenEncrypted,
+    revealedAt: null,
+    deliveryVersion: sql`${assignments.deliveryVersion} + 1`,
+    emailStatus: "pending" as const,
+    // Reset prior send timestamp so a failed delivery for the rotated token is immediately retryable.
+    lastEmailSentAt: null,
+    lastEmailError: null,
+    updatedAt: now,
+  };
 }
 
 async function requireDrawnList(
@@ -316,13 +331,7 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
           .update(assignments)
           .set({
             recipientId: createdParticipant.id,
-            revealTokenHash: plan.affectedGiverToken.tokenHash,
-            revealTokenEncrypted: plan.affectedGiverToken.tokenEncrypted,
-            revealedAt: null,
-            deliveryVersion: sql`${assignments.deliveryVersion} + 1`,
-            emailStatus: "pending",
-            lastEmailError: null,
-            updatedAt: now,
+            ...buildRotatedAssignmentPatch(plan.affectedGiverToken, now),
           })
           .where(eq(assignments.id, affectedExisting.id))
           .returning();
@@ -415,13 +424,7 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
           .update(assignments)
           .set({
             recipientId: plan.newRecipientId,
-            revealTokenHash: plan.affectedGiverToken.tokenHash,
-            revealTokenEncrypted: plan.affectedGiverToken.tokenEncrypted,
-            revealedAt: null,
-            deliveryVersion: sql`${assignments.deliveryVersion} + 1`,
-            emailStatus: "pending",
-            lastEmailError: null,
-            updatedAt: now,
+            ...buildRotatedAssignmentPatch(plan.affectedGiverToken, now),
           })
           .where(eq(assignments.id, affectedExisting.id))
           .returning();
@@ -509,15 +512,7 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
           const generated = input.generateToken();
           const [rotated] = await tx
             .update(assignments)
-            .set({
-              revealTokenHash: generated.tokenHash,
-              revealTokenEncrypted: generated.tokenEncrypted,
-              revealedAt: null,
-              deliveryVersion: sql`${assignments.deliveryVersion} + 1`,
-              emailStatus: "pending",
-              lastEmailError: null,
-              updatedAt: now,
-            })
+            .set(buildRotatedAssignmentPatch(generated, now))
             .where(eq(assignments.id, existingAssignment.id))
             .returning();
 
@@ -790,17 +785,20 @@ export class DrizzleAssignmentsRepository implements AssignmentsRepositoryPort {
           updatedAt: input.failedAt,
         };
 
+    const predicates = [
+      eq(assignments.listId, input.listId),
+      eq(assignments.giverId, input.participantId),
+      eq(assignments.deliveryVersion, input.deliveryVersion),
+      eq(assignments.emailStatus, "pending"),
+    ];
+    if (input.assignmentId !== undefined) {
+      predicates.push(eq(assignments.id, input.assignmentId));
+    }
+
     const updated = await this.db
       .update(assignments)
       .set(patch)
-      .where(
-        and(
-          eq(assignments.listId, input.listId),
-          eq(assignments.giverId, input.participantId),
-          eq(assignments.deliveryVersion, input.deliveryVersion),
-          eq(assignments.emailStatus, "pending"),
-        ),
-      )
+      .where(and(...predicates))
       .returning({ id: assignments.id });
 
     return updated.length > 0;

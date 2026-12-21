@@ -595,4 +595,83 @@ describe("post-draw mutations (Cycle Splice, Cycle Collapse, Drawn Edit, Redraw,
     expect(events.filter(e => e.action === "list_updated").length).toBeGreaterThanOrEqual(2);
     await unsubscribe();
   });
+
+  it("binds delivery jobs to assignmentId so a stale Draw #1 worker aborts cleanly after Reset -> Draw #2, preserves LIST_NOT_DRAWN error code, and resets lastEmailSentAt on rotation", async () => {
+    const ctx = await createTestApp({ APP_PUBLIC_URL: "https://santa.example.com" });
+    cleanups.push(ctx.cleanup);
+
+    const { list, cookieHeader, queue, memoryEmail } = await createDrawnList(
+      ctx,
+      [
+        { name: "Clara", email: "clara@example.com" },
+        { name: "Mateus", email: "mateus@example.com" },
+        { name: "Sofia", email: "sofia@example.com" },
+      ],
+    );
+
+    const clara = list.participants.find(p => p.name === "Clara")!;
+    const draw1Assignment = await ctx.container.assignmentsRepo.findByGiver(list.id, clara.id);
+    expect(draw1Assignment).not.toBeNull();
+
+    // 1. Reset to Draft, then Draw #2 (creates brand-new assignment ID with deliveryVersion = 1)
+    expect((await ctx.app.request(`/api/v1/lists/${list.id}/reset`, {
+      method: "POST",
+      headers: { Cookie: cookieHeader },
+    })).status).toBe(200);
+
+    // Calling spliceParticipant on a Draft list must preserve LIST_NOT_DRAWN (never rewrite to DUPLICATE_EMAIL!)
+    await expect(
+      ctx.container.assignmentsRepo.spliceParticipant({
+        listId: list.id,
+        participant: { name: "Race Person", email: "race@example.com", giftHint: null },
+        planSplice: () => {
+          throw new Error("should not reach planSplice");
+        },
+      }),
+    ).rejects.toMatchObject({ code: "LIST_NOT_DRAWN" });
+
+    expect((await ctx.app.request(`/api/v1/lists/${list.id}/draw`, {
+      method: "POST",
+      headers: { Cookie: cookieHeader },
+    })).status).toBe(200);
+
+    const draw2Assignment = await ctx.container.assignmentsRepo.findByGiver(list.id, clara.id);
+    expect(draw2Assignment).not.toBeNull();
+    expect(draw2Assignment!.id).not.toBe(draw1Assignment!.id);
+    expect(draw2Assignment!.deliveryVersion).toBe(1);
+
+    // Simulate an in-flight Draw #1 worker finishing AFTER Draw #2 committed (same giverId, same deliveryVersion=1, stale assignmentId!)
+    const staleOverwrite = await ctx.container.assignmentsRepo.completeDeliveryOptimistic({
+      assignmentId: draw1Assignment!.id,
+      listId: list.id,
+      participantId: clara.id,
+      deliveryVersion: 1,
+      status: "sent",
+      sentAt: new Date(),
+    });
+    expect(staleOverwrite).toBe(false);
+
+    // And an un-drained queued job carrying Draw #1's assignmentId must abort pre-send without duplicating or overwriting!
+    await queue.enqueue(SEND_REVEAL_INVITE_JOB, {
+      assignmentId: draw1Assignment!.id,
+      listId: list.id,
+      participantId: clara.id,
+      deliveryVersion: 1,
+      noticeType: "initial",
+    });
+
+    await queue.drain();
+    // Only the 3 Draw #2 invites were sent (not the stale Draw #1 job!)
+    expect(memoryEmail.getSentMessages()).toHaveLength(3);
+
+    // 2. Verify lastEmailSentAt is reset to null on email rotation so failed delivery is immediately retryable
+    const editRes = await ctx.app.request(`/api/v1/lists/${list.id}/participants/${clara.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "Cookie": cookieHeader },
+      body: JSON.stringify({ email: "clara.fresh@example.com" }),
+    });
+    expect(editRes.status).toBe(200);
+    const rotated = await editRes.json() as PublicParticipant;
+    expect(rotated.assignment?.lastEmailSentAt).toBeNull();
+  });
 });

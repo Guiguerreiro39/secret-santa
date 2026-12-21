@@ -6,7 +6,7 @@ import { z } from "zod";
 import { awaitRedisHandshake, quitRedisClient } from "@/infra/redis";
 
 const RealtimeEventEnvelopeSchema = z.object({
-  action: z.enum(["create", "update", "delete"]),
+  action: z.string().trim().min(1).max(64),
   data: z.unknown(),
   timestamp: z.number().optional(),
   meta: z.record(z.string(), z.unknown()).optional(),

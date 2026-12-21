@@ -480,6 +480,8 @@ export async function createEventStream<T = unknown>(
       }
       catch (err) {
         await controls.writeError(err);
+        controls.close();
+        return;
       }
 
       initWritten = true;
